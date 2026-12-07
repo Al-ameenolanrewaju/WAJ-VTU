@@ -144,7 +144,7 @@ async function subscribeUserToPush(interactive = false) {
     if (permission !== 'granted') {
       if (interactive) {
         const msg = permission === 'denied'
-          ? 'Notifications are blocked in your browser. Click the lock icon 🔒 next to the web address to Allow notifications.'
+          ? 'Notifications are blocked in your browser. Click the lock icon next to the web address to Allow notifications.'
           : 'Notification permission was not granted.';
         if (window.Swal) {
           Swal.fire({
@@ -224,7 +224,7 @@ async function subscribeUserToPush(interactive = false) {
     if (interactive && window.Swal) {
       Swal.fire({
         icon: 'success',
-        title: 'Push Alerts Active! 🔔',
+        title: 'Push Alerts Active',
         text: 'You will now receive instant alerts on this device whenever data prices crash or flash deals drop.',
         confirmButtonText: 'Great!',
         confirmButtonColor: '#FFC400',
@@ -314,7 +314,9 @@ function initPushNotificationPrompt() {
       banner.style.cssText = 'position:fixed; bottom:76px; left:16px; right:16px; max-width:420px; margin:0 auto; background:#09090b; color:#ffffff; padding:16px 18px; border-radius:12px; border:1px solid #27272a; box-shadow:0 12px 30px rgba(0,0,0,0.5); z-index:99999; display:flex; flex-direction:column; gap:10px; font-family:Inter,sans-serif;';
       banner.innerHTML = `
         <div style="display:flex; align-items:flex-start; gap:12px;">
-          <span style="font-size:24px;">🔔</span>
+          <span style="width:36px; height:36px; border-radius:10px; background:rgba(255,221,0,0.14); color:#FFDD00; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          </span>
           <div style="flex:1;">
             <div style="font-weight:700; font-size:14px; margin-bottom:2px;">Get Daily Deal & Price Alerts!</div>
             <div style="font-size:12px; color:#a1a1aa; line-height:1.4;">Be the first to know when MTN, Glo, or Airtel drop prices. No spam, ever.</div>
@@ -334,7 +336,7 @@ function initPushNotificationPrompt() {
           enableBtn.textContent = 'Enabling...';
           const success = await subscribeUserToPush(true);
           if (success) {
-            enableBtn.textContent = 'Alerts Active! 🔔';
+            enableBtn.textContent = 'Alerts Active!';
             setTimeout(() => banner.remove(), 1200);
           } else {
             enableBtn.disabled = false;

@@ -1,8 +1,9 @@
+{% from "web/_icons.html" import icon %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#090909">
   <title>WAJ VTU | Support Form Popup</title>
   <link rel="icon" type="image/jpeg" href="/static/images/waj-vtu-logo.jpeg">
@@ -396,7 +397,7 @@
     {% if submitted %}
       <!-- SUBMISSION CONFIRMATION VIEW -->
       <div class="success-card" id="success-screen">
-        <div class="success-icon-badge">✓</div>
+        <div class="success-icon-badge">{{ icon('check', 30) }}</div>
         <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; color: #ffffff; margin-bottom: 6px;">
           Support Ticket Submitted!
         </h2>
@@ -415,7 +416,8 @@
         </div>
 
         <button type="button" class="return-whatsapp-btn" onclick="closeInAppSheet();">
-          ✓ Done / Return to WhatsApp Chat
+          {{ icon('check', 16) }}
+          <span>Done / Return to WhatsApp Chat</span>
         </button>
         <p style="color: var(--text-muted); font-size: 11px; margin-top: 10px; line-height: 1.4;">
           Your dispute has been logged. You can close this form and continue directly in your WhatsApp conversation.
@@ -426,7 +428,7 @@
       <div class="popup-header">
         <div class="brand-row">
           <div class="brand-logo">
-            <span class="brand-badge">⚡</span>
+            <span class="brand-badge">{{ icon('zap', 15) }}</span>
             WAJ <span style="color: var(--yellow);">VTU</span>
           </div>
           <div class="status-pill">
@@ -439,7 +441,7 @@
         </p>
         {% if phone %}
           <div class="connected-phone">
-            <span>📱 Connected:</span> <strong>{{ phone }}</strong>
+            <span style="display: inline-flex; align-items: center; gap: 5px;">{{ icon('phone', 13) }} Connected:</span> <strong>{{ phone }}</strong>
           </div>
         {% endif %}
       </div>
@@ -468,7 +470,7 @@
               <label class="service-option">
                 <input type="radio" name="service_type" value="DATA" {% if service_hint == 'DATA' or not service_hint %}checked{% endif %}>
                 <div class="service-btn">
-                  <span class="icon">📶</span>
+                  <span class="icon" style="display: inline-flex;">{{ icon('wifi', 18) }}</span>
                   <span>Data</span>
                 </div>
               </label>
@@ -476,7 +478,7 @@
               <label class="service-option">
                 <input type="radio" name="service_type" value="AIRTIME" {% if service_hint == 'AIRTIME' %}checked{% endif %}>
                 <div class="service-btn">
-                  <span class="icon">📱</span>
+                  <span class="icon" style="display: inline-flex;">{{ icon('phone', 18) }}</span>
                   <span>Airtime</span>
                 </div>
               </label>
@@ -484,7 +486,7 @@
               <label class="service-option">
                 <input type="radio" name="service_type" value="ELECTRICITY" {% if service_hint == 'ELECTRICITY' %}checked{% endif %}>
                 <div class="service-btn">
-                  <span class="icon">⚡</span>
+                  <span class="icon" style="display: inline-flex;">{{ icon('zap', 18) }}</span>
                   <span>Electricity</span>
                 </div>
               </label>
@@ -492,7 +494,7 @@
               <label class="service-option">
                 <input type="radio" name="service_type" value="CABLE" {% if service_hint == 'CABLE' %}checked{% endif %}>
                 <div class="service-btn">
-                  <span class="icon">📺</span>
+                  <span class="icon" style="display: inline-flex;">{{ icon('tv', 18) }}</span>
                   <span>Cable TV</span>
                 </div>
               </label>
@@ -500,7 +502,7 @@
               <label class="service-option">
                 <input type="radio" name="service_type" value="EXAM" {% if service_hint == 'EXAM' %}checked{% endif %}>
                 <div class="service-btn">
-                  <span class="icon">🎓</span>
+                  <span class="icon" style="display: inline-flex;">{{ icon('graduation', 18) }}</span>
                   <span>Exam PIN</span>
                 </div>
               </label>
@@ -508,7 +510,7 @@
               <label class="service-option">
                 <input type="radio" name="service_type" value="WALLET" {% if service_hint == 'WALLET' or service_hint == 'DEPOSIT' %}checked{% endif %}>
                 <div class="service-btn">
-                  <span class="icon">💳</span>
+                  <span class="icon" style="display: inline-flex;">{{ icon('card', 18) }}</span>
                   <span>Funding</span>
                 </div>
               </label>
@@ -543,18 +545,20 @@
 
           <!-- Submit Button -->
           <button type="submit" id="submit-btn" class="submit-btn">
-            <span>Submit Dispute Ticket ↗</span>
+            <span>Submit Dispute Ticket</span>
+            {{ icon('arrow-up-right', 16) }}
           </button>
         </form>
 
-        <p class="security-note">
-          🔒 <b>100% Encrypted &amp; Official:</b> WAJ VTU staff will <u>never</u> ask for your Transaction PIN, password, or bank OTP. Never disclose secret credentials.
+        <p class="security-note" style="display: flex; align-items: flex-start; justify-content: center; gap: 6px; text-align: left;">
+          <span style="flex-shrink: 0; margin-top: 1px; color: #10b981;">{{ icon('lock', 13) }}</span>
+          <span><b>100% Encrypted &amp; Official:</b> WAJ VTU staff will <u>never</u> ask for your Transaction PIN, password, or bank OTP. Never disclose secret credentials.</span>
         </p>
       </div>
 
       <!-- In-Page AJAX Success Card (initially hidden) -->
       <div class="success-card" id="ajax-success" style="display: none;">
-        <div class="success-icon-badge">✓</div>
+        <div class="success-icon-badge">{{ icon('check', 30) }}</div>
         <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; color: #ffffff; margin-bottom: 6px;">
           Support Ticket Submitted!
         </h2>
@@ -572,7 +576,8 @@
         </div>
 
         <button type="button" id="ajax-whatsapp-return" class="return-whatsapp-btn" onclick="closeInAppSheet();">
-          ✓ Done / Return to WhatsApp Chat
+          {{ icon('check', 16) }}
+          <span>Done / Return to WhatsApp Chat</span>
         </button>
         <p style="color: var(--text-muted); font-size: 11px; margin-top: 10px; line-height: 1.4;">
           Your dispute has been logged. You can close this form and continue directly in your WhatsApp conversation.

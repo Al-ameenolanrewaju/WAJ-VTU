@@ -1,24 +1,201 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
+{% block title %}Exam PINs | WAJ VTU{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
 {% include "web/_header.html" %}
+
 <main class="page-shell">
-  <div class="page-heading"><div><h1>Exam PINs</h1><p>Get available exam access PINs delivered after payment.</p></div><a class="page-back" href="{{ url_for('web.dashboard') }}">Back to dashboard</a></div>
-  <div class="form-card">
+  <div class="page-heading">
+    <div>
+      <h1>Exam PINs</h1>
+      <p>Get available WAEC, NECO, and NABTEB exam access PINs delivered immediately.</p>
+    </div>
+    <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
+      {{ icon('arrow-left', 14) }}
+      <span>Back to dashboard</span>
+    </a>
+  </div>
+
+  <div class="form-card" style="max-width: 620px; margin: 0 auto;">
     {% if plans %}
-    <form method="POST" action="{{ url_for('web.education_page') }}">
-      <label>Exam package</label>
-      <select name="exam" required>
-        <option value="" disabled selected>Select an exam package</option>
-        {% for plan in plans %}<option value="{{ plan.code }}">{{ plan.name }} - ₦{{ "{:,.2f}".format(plan.amount) }}</option>{% endfor %}
-      </select>
-      <label>Quantity</label>
-      <input name="quantity" type="number" min="1" value="1">
-      <button type="submit">Buy PIN</button>
+    <form method="POST" action="{{ url_for('web.education_page') }}" id="edu-form">
+      <input type="hidden" name="exam" id="edu-exam-input" required>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <label style="margin: 0;">Select Exam Package</label>
+        <span id="edu-selected-pill" style="font-size: 11.5px; font-weight: 700; color: var(--slate);">No package selected</span>
+      </div>
+
+      <div class="plan-grid" id="edu-plan-grid" style="max-height: none;">
+        {% for plan in plans %}
+        <button type="button" class="plan-card" data-code="{{ plan.code }}" data-name="{{ plan.name }}" data-amount="{{ plan.amount }}">
+          <div class="plan-card-name">{{ plan.name }}</div>
+          <div class="plan-card-bottom">
+            <span class="plan-card-price">₦{{ "{:,.2f}".format(plan.amount) }}</span>
+            <span class="plan-card-tag">Exam PIN</span>
+          </div>
+        </button>
+        {% endfor %}
+      </div>
+
+      <label for="edu-qty-input">Quantity</label>
+      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 18px;">
+        <button type="button" class="btn-secondary" id="edu-qty-minus" aria-label="Decrease quantity" style="width: 44px; height: 44px; padding: 0;">
+          {{ icon('minus', 16) }}
+        </button>
+        <input id="edu-qty-input" name="quantity" type="number" inputmode="numeric" min="1" max="20" value="1" style="margin-bottom: 0; text-align: center; font-size: 16px; font-weight: 700; max-width: 100px;">
+        <button type="button" class="btn-secondary" id="edu-qty-plus" aria-label="Increase quantity" style="width: 44px; height: 44px; padding: 0;">
+          {{ icon('plus', 16) }}
+        </button>
+      </div>
+
+      <div class="balance-calc-card" id="edu-balance-card">
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Wallet Balance:</span>
+          <strong>₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Total Cost:</span>
+          <strong id="edu-calc-cost">₦0.00</strong>
+        </div>
+        <div class="balance-calc-row" style="border-top: 1px dashed #e4e4e7; margin-top: 4px; padding-top: 6px;">
+          <span style="font-weight: 700;" id="edu-status-label">Balance After Purchase:</span>
+          <strong id="edu-calc-remaining" style="color: #16a34a; font-size: 14px;">₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div id="edu-insufficient-msg" style="display: none; margin-top: 8px; color: #dc2626; font-size: 12px; font-weight: 600; align-items: center; gap: 6px;">
+          {{ icon('alert', 14) }}
+          <span>Insufficient balance. <a href="{{ url_for('web.fund_wallet') }}" style="color: #dc2626; text-decoration: underline; font-weight: 800;">Fund your wallet</a> to continue.</span>
+        </div>
+      </div>
+
+      <button type="submit" id="edu-submit-btn" style="padding: 14px; font-size: 15px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+        {{ icon('graduation', 16) }}
+        <span id="edu-submit-text">Buy Exam PIN</span>
+      </button>
     </form>
     {% else %}
-    <p>No exam packages are available right now.</p>
+    <div style="text-align: center; padding: 24px 12px; color: var(--slate);">
+      <p>No exam packages are available right now.</p>
+    </div>
     {% endif %}
   </div>
 </main>
+
+<script>
+  (function() {
+    var userBalance = {{ user.wallet_balance|float }};
+    var selectedPkg = null;
+
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    var examInput = document.getElementById('edu-exam-input');
+    var qtyInput = document.getElementById('edu-qty-input');
+    var selectedPill = document.getElementById('edu-selected-pill');
+    var cards = document.querySelectorAll('#edu-plan-grid .plan-card');
+
+    function recalculate() {
+      var qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
+      if (qtyInput) qtyInput.value = qty;
+      var total = selectedPkg ? (selectedPkg.amount * qty) : 0;
+
+      var costEl = document.getElementById('edu-calc-cost');
+      var remEl = document.getElementById('edu-calc-remaining');
+      var card = document.getElementById('edu-balance-card');
+      var label = document.getElementById('edu-status-label');
+      var err = document.getElementById('edu-insufficient-msg');
+      var btn = document.getElementById('edu-submit-btn');
+      var btnText = document.getElementById('edu-submit-text');
+
+      if (costEl) costEl.textContent = '₦' + formatMoney(total);
+      if (total > 0) {
+        var rem = userBalance - total;
+        if (rem < 0) {
+          card.classList.add('insufficient');
+          card.classList.remove('sufficient');
+          label.textContent = 'Shortfall:';
+          remEl.style.color = '#dc2626';
+          remEl.textContent = '-₦' + formatMoney(Math.abs(rem));
+          err.style.display = 'flex';
+          btn.disabled = true;
+          btn.style.opacity = '0.6';
+          if (btnText) btnText.textContent = 'Insufficient Wallet Balance';
+        } else {
+          card.classList.add('sufficient');
+          card.classList.remove('insufficient');
+          label.textContent = 'Balance After:';
+          remEl.style.color = '#16a34a';
+          remEl.textContent = '₦' + formatMoney(rem);
+          err.style.display = 'none';
+          btn.disabled = false;
+          btn.style.opacity = '1';
+          if (btnText) btnText.textContent = 'Buy ' + qty + ' Exam PIN' + (qty > 1 ? 's' : '');
+        }
+      }
+    }
+
+    cards.forEach(function(c) {
+      c.addEventListener('click', function() {
+        cards.forEach(function(x) { x.classList.remove('selected'); });
+        c.classList.add('selected');
+        selectedPkg = {
+          code: c.getAttribute('data-code'),
+          name: c.getAttribute('data-name'),
+          amount: parseFloat(c.getAttribute('data-amount')) || 0
+        };
+        if (examInput) examInput.value = selectedPkg.code;
+        if (selectedPill) {
+          selectedPill.textContent = selectedPkg.name + ' • ₦' + formatMoney(selectedPkg.amount);
+          selectedPill.style.color = '#09090b';
+        }
+        recalculate();
+      });
+    });
+
+    var minusBtn = document.getElementById('edu-qty-minus');
+    var plusBtn = document.getElementById('edu-qty-plus');
+    if (minusBtn && qtyInput) {
+      minusBtn.addEventListener('click', function() {
+        qtyInput.value = Math.max(1, (parseInt(qtyInput.value, 10) || 1) - 1);
+        recalculate();
+      });
+    }
+    if (plusBtn && qtyInput) {
+      plusBtn.addEventListener('click', function() {
+        qtyInput.value = Math.min(20, (parseInt(qtyInput.value, 10) || 1) + 1);
+        recalculate();
+      });
+    }
+    if (qtyInput) qtyInput.addEventListener('input', recalculate);
+
+    var form = document.getElementById('edu-form');
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        if (form.dataset.confirmed === 'true') return;
+        if (!selectedPkg) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof window.wajToast === 'function') window.wajToast('Please select an exam package first.', 'error');
+          return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var qty = Math.max(1, parseInt(qtyInput ? qtyInput.value : 1, 10) || 1);
+        var total = selectedPkg.amount * qty;
+        window.wajOpenConfirmModal('Confirm Exam PIN Purchase', [
+          { label: 'Package', value: selectedPkg.name },
+          { label: 'Quantity', value: String(qty) },
+          { label: 'Total Amount', value: '₦' + formatMoney(total) },
+          { label: 'Balance After', value: '₦' + formatMoney(Math.max(0, userBalance - total)) }
+        ], function() {
+          form.dataset.confirmed = 'true';
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
+        });
+      });
+    }
+  })();
+</script>
 {% endblock %}

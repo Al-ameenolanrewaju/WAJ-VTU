@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "web/_icons.html" import icon %}
 
 {% block title %}Track Users{% endblock %}
 
@@ -13,7 +14,7 @@
 {% endblock %}
 
 {% block content %}
-<h2>👥 User Directory & Wallet Balance</h2>
+<h2 style="display:flex; align-items:center; gap:8px;">{{ icon('users', 20) }} User Directory &amp; Wallet Balance</h2>
 <br>
 <form method="GET" action="/admin/users" style="margin-bottom: 20px;">
     <input type="text" name="q" placeholder="Search phone number..." value="{{ search_query }}">

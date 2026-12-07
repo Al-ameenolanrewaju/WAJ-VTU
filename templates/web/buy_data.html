@@ -1,106 +1,170 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
 {% block title %}Buy Data Bundles | WAJ VTU{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
 {% include "web/_header.html" %}
 
+<style>
+  .phone-choose-group {
+    display: flex;
+    align-items: stretch;
+    margin-bottom: 16px;
+  }
+  .phone-choose-group input {
+    flex: 1;
+    margin-bottom: 0 !important;
+    border-top-right-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-right: none !important;
+  }
+  .phone-choose-btn {
+    padding: 0 16px;
+    background: #52525b;
+    color: #ffffff;
+    border: 1px solid #52525b;
+    border-top-right-radius: var(--radius-sm);
+    border-bottom-right-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s ease;
+  }
+  .phone-choose-btn:hover {
+    background: #3f3f46;
+  }
+  .saved-picker-drawer {
+    display: none;
+    background: #fafaf9;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 8px;
+    margin: -8px 0 16px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .saved-picker-drawer.open {
+    display: block;
+  }
+  .saved-picker-item {
+    width: 100%;
+    text-align: left;
+    background: #ffffff;
+    border: 1px solid var(--border-light);
+    border-radius: 6px;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--indigo);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .saved-picker-item:last-child { margin-bottom: 0; }
+  .saved-picker-item:hover {
+    border-color: var(--amber-dark);
+    background: #fffbeb;
+  }
+  .data-divider {
+    height: 1px;
+    background: var(--border-light);
+    margin: 2px 0 16px;
+  }
+</style>
+
 <main class="page-shell">
   <div class="page-heading">
     <div>
-      <h1>Buy Data Bundles</h1>
-      <p>High-speed SME, Corporate Gifting & Direct data with automated 10-second delivery.</p>
+      <h1>Buy Data</h1>
+      <p>High-speed SME, Data Share, Corporate &amp; Direct data with automated 10-second delivery.</p>
     </div>
-    <a class="page-back" href="{{ url_for('web.dashboard') }}">← Back to dashboard</a>
+    <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
+      {{ icon('arrow-left', 14) }}
+      <span>Back to dashboard</span>
+    </a>
   </div>
 
-  <div class="form-card" style="max-width: 620px; margin: 0 auto;">
-    <!-- 1. OPAY/PALMPAY STYLE CARRIER SELECTOR -->
-    <label style="margin-bottom: 12px; display: block; font-size: 12px; font-weight: 700; color: #71717a; text-transform: uppercase;">Select Network</label>
-    <div class="carrier-picker-row">
-      <!-- MTN -->
-      <div class="carrier-item {{ 'active' if network == 'MTN' else '' }}" data-network="MTN" onclick="switchNetwork('MTN')">
-        <div class="carrier-avatar-wrapper">
-          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 900; letter-spacing: -0.5px;">MTN</span>
-          <span class="carrier-check-badge">✓</span>
-        </div>
-        <span class="carrier-label">MTN</span>
-      </div>
-
-      <!-- Airtel -->
-      <div class="carrier-item {{ 'active' if network == 'AIRTEL' else '' }}" data-network="AIRTEL" onclick="switchNetwork('AIRTEL')">
-        <div class="carrier-avatar-wrapper">
-          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 900; letter-spacing: -0.5px;">airtel</span>
-          <span class="carrier-check-badge">✓</span>
-        </div>
-        <span class="carrier-label">Airtel</span>
-      </div>
-
-      <!-- Glo -->
-      <div class="carrier-item {{ 'active' if network == 'GLO' else '' }}" data-network="GLO" onclick="switchNetwork('GLO')">
-        <div class="carrier-avatar-wrapper">
-          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 900; letter-spacing: -0.5px;">glo</span>
-          <span class="carrier-check-badge">✓</span>
-        </div>
-        <span class="carrier-label">Glo</span>
-      </div>
-
-      <!-- 9mobile -->
-      <div class="carrier-item {{ 'active' if network == '9MOBILE' else '' }}" data-network="9MOBILE" onclick="switchNetwork('9MOBILE')">
-        <div class="carrier-avatar-wrapper">
-          <span style="font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 900; letter-spacing: -0.5px;">9mobile</span>
-          <span class="carrier-check-badge">✓</span>
-        </div>
-        <span class="carrier-label">9mobile</span>
-      </div>
-    </div>
-
-    <!-- MAIN PURCHASE FORM (Zero Page Reloads) -->
+  <div class="form-card" style="max-width: 640px; margin: 0 auto;">
     <form method="POST" action="{{ url_for('web.buy_data') }}" id="data-purchase-form">
-      <input type="hidden" name="network" id="network-input" value="{{ network }}">
       <input type="hidden" name="amount" id="data-amount" required>
 
-      <!-- 2. RECIPIENT PHONE NUMBER WITH SMART AUTO-DETECT -->
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-        <label style="margin: 0;">Recipient Phone Number</label>
-        <span id="detected-net-badge" style="display: none; font-size: 11px; font-weight: 700; color: #16a34a; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 10px;">
-          Auto-detected: {{ network }}
-        </span>
-      </div>
+      <!-- 1. SELECT NETWORK -->
+      <label for="network-select">Select Network</label>
+      <select name="network" id="network-select" required style="font-size: 14px; font-weight: 600;">
+        {% for net_code, net_label in [("MTN", "MTN"), ("AIRTEL", "Airtel"), ("GLO", "Glo"), ("9MOBILE", "9mobile")] %}
+        <option value="{{ net_code }}" {{ 'selected' if network == net_code else '' }}>{{ net_label }}</option>
+        {% endfor %}
+      </select>
 
-      {% if saved_services %}
-      <div style="margin-bottom: 10px;">
-        <select onchange="if(this.value){ document.getElementById('phone-input').value = this.value; handlePhoneInput(this.value); }" style="margin-bottom: 8px; font-size: 13px; color: #52525b; background: #fafaf9;">
-          <option value="">⚡ Select from saved beneficiaries...</option>
-          {% for saved in saved_services %}
-          <option value="{{ saved.identifier }}">{{ saved.label or saved.identifier }} ({{ saved.identifier }})</option>
-          {% endfor %}
-        </select>
-      </div>
-      {% endif %}
+      <div class="data-divider"></div>
 
-      <input name="phone" id="phone-input" type="tel" placeholder="e.g. 08012345678" value="{{ phone_prefill or (user.phone if user and user.phone and user.phone != 'Not linked' else '') }}" oninput="handlePhoneInput(this.value)" required style="font-size: 16px; font-weight: 600; letter-spacing: 0.5px;">
+      <!-- 2. SELECT TYPE -->
+      <label for="plan-type-select">Select Type</label>
+      <select id="plan-type-select" style="font-size: 14px; font-weight: 600;">
+        <option value="ALL">Select Type (All Plans)</option>
+      </select>
 
-      <!-- 3. DATA PLAN SELECTOR (Instantly updated client-side) -->
-      <label for="plan-select" id="plan-select-label" style="margin-bottom: 6px;">Select {{ network }} Data Plan</label>
-      <select name="plan_code" id="plan-select" required onchange="handlePlanSelect(this)" style="font-size: 14px; font-weight: 600; padding: 13px 14px;">
-        <option value="" disabled selected>— Choose your bundle —</option>
+      <!-- 3. SELECT PLAN -->
+      <label for="plan-select" id="plan-select-label">Select Plan</label>
+      <select name="plan_code" id="plan-select" required style="font-size: 14px; font-weight: 600;">
+        <option value="" disabled selected>Select Plan</option>
         {% for plan in plans %}
         <option value="{{ plan.code }}" data-amount="{{ plan.amount }}">{{ plan.name }}  •  ₦{{ "{:,.2f}".format(plan.amount) }}</option>
         {% endfor %}
       </select>
 
+      <!-- 4. PHONE NUMBER + CHOOSE.. -->
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px;">
+        <label for="phone-input" style="margin: 0;">Phone Number</label>
+        <span id="detected-net-badge" style="display: none; font-size: 11px; font-weight: 700; color: #16a34a; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 10px; align-items: center; gap: 4px;">
+          {{ icon('wifi', 12) }}
+          <span id="detected-net-text">Auto-detected: {{ network }}</span>
+        </span>
+      </div>
+
+      <div class="phone-choose-group">
+        <input name="phone" id="phone-input" type="tel" inputmode="tel" placeholder="Phone Number (e.g. 08012345678)" value="{{ phone_prefill or (user.phone if user and user.phone and user.phone != 'Not linked' else '') }}" required style="font-size: 15px; font-weight: 600; letter-spacing: 0.3px;">
+        <button type="button" class="phone-choose-btn" id="choose-phone-btn" aria-expanded="false">
+          <span>Choose..</span>
+        </button>
+      </div>
+
+      <div class="saved-picker-drawer" id="saved-phone-drawer">
+        {% if user and user.phone and user.phone != 'Not linked' %}
+        <button type="button" class="saved-picker-item" data-phone="{{ user.phone }}">
+          <span><strong>My Account Number</strong></span>
+          <span style="color: var(--slate); font-family: monospace;">{{ user.phone }}</span>
+        </button>
+        {% endif %}
+        {% for saved in saved_services %}
+        <button type="button" class="saved-picker-item" data-phone="{{ saved.identifier }}" data-network="{{ saved.provider or '' }}">
+          <span><strong>{{ saved.label or saved.identifier }}</strong>{% if saved.provider %} <small style="color: var(--slate);">({{ saved.provider }})</small>{% endif %}</span>
+          <span style="color: var(--slate); font-family: monospace;">{{ saved.identifier }}</span>
+        </button>
+        {% endfor %}
+        {% if not saved_services and not (user and user.phone and user.phone != 'Not linked') %}
+        <div style="text-align: center; padding: 10px; font-size: 12px; color: var(--slate);">No saved numbers yet.</div>
+        {% endif %}
+      </div>
+
       <!-- Optional Ported Line Fields Collapsible -->
       <details style="margin-bottom: 18px; font-size: 12px; color: #52525b; background: #fafaf9; border: 1px solid #e4e4e7; border-radius: 8px; padding: 10px 14px;">
         <summary style="cursor: pointer; font-weight: 700; color: #09090b;">Ported Number / Bypass Options (Optional)</summary>
         <div style="margin-top: 12px;">
-          <label style="font-size: 11px;">Ported Number</label>
-          <input name="ported_number" placeholder="Enter original network number if line was ported" style="margin-bottom: 10px; font-size: 13px;">
-          <label style="font-size: 11px;">Bypass Code</label>
-          <input name="bypass" placeholder="Provide bypass code if required by provider" style="margin-bottom: 0; font-size: 13px;">
+          <label for="ported-number-input" style="font-size: 11px;">Ported Number</label>
+          <input id="ported-number-input" name="ported_number" placeholder="Enter original network number if line was ported" style="margin-bottom: 10px; font-size: 13px;">
+          <label for="bypass-input" style="font-size: 11px;">Bypass Code</label>
+          <input id="bypass-input" name="bypass" placeholder="Provide bypass code if required by provider" style="margin-bottom: 0; font-size: 13px;">
         </div>
       </details>
 
-      <!-- 4. LIVE WALLET BALANCE & DIFFERENCE CALCULATION CARD -->
+      <!-- 5. LIVE WALLET BALANCE & DIFFERENCE CALCULATION CARD -->
       <div class="balance-calc-card" id="balance-calc-card">
         <div class="balance-calc-row">
           <span style="color: #71717a;">Wallet Balance:</span>
@@ -114,180 +178,316 @@
           <span style="font-weight: 700;" id="calc-status-label">Balance After Purchase:</span>
           <strong id="calc-remaining" style="color: #16a34a; font-size: 14px;">₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
         </div>
-        <div id="calc-insufficient-msg" style="display: none; margin-top: 8px; color: #dc2626; font-size: 12px; font-weight: 600;">
-          ⚠️ Insufficient balance. <a href="{{ url_for('web.fund_wallet') }}" style="color: #dc2626; text-decoration: underline; font-weight: 800;">Fund your wallet</a> to continue.
+        <div id="calc-insufficient-msg" style="display: none; margin-top: 8px; color: #dc2626; font-size: 12px; font-weight: 600; align-items: center; gap: 6px;">
+          {{ icon('alert', 14) }}
+          <span>Insufficient balance. <a href="{{ url_for('web.fund_wallet') }}" style="color: #dc2626; text-decoration: underline; font-weight: 800;">Fund your wallet</a> to continue.</span>
         </div>
       </div>
 
-      <button type="submit" id="submit-btn" style="padding: 14px; font-size: 15px; border-radius: 10px;">
-        ⚡ Buy {{ network }} Data Now
+      <button type="submit" id="submit-btn" style="padding: 14px; font-size: 15px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+        {{ icon('zap', 16) }}
+        <span id="submit-btn-text">Buy {{ network }} Data Now</span>
       </button>
     </form>
   </div>
 </main>
 
 <script>
-  const userBalance = {{ user.wallet_balance|float }};
-  const allPlans = {{ (all_plans or {})|tojson }};
-  let currentNetwork = "{{ network }}";
+  (function() {
+    var userBalance = {{ user.wallet_balance|float }};
+    var allPlans = {{ (all_plans or {})|tojson }};
+    var currentNetwork = "{{ network }}";
+    var activeCategory = 'ALL';
+    var selectedPlan = null;
 
-  function switchNetwork(net) {
-    if (!net) return;
-    currentNetwork = net;
+    var CATEGORY_ORDER = ['SME', 'SHARE', 'CORPORATE', 'AWOOF', 'DIRECT', 'BROADBAND', 'OTHER'];
+    var CATEGORY_LABELS = {
+      SME: 'SME',
+      SHARE: 'Data Share',
+      CORPORATE: 'Corporate Gifting',
+      AWOOF: 'Awoof',
+      DIRECT: 'Direct Gifting',
+      BROADBAND: 'Broadband',
+      OTHER: 'Standard'
+    };
 
-    // 1. Update hidden network input
-    const netInput = document.getElementById('network-input');
-    if (netInput) netInput.value = net;
-
-    // 2. Update active styling on carrier avatars
-    document.querySelectorAll('.carrier-item').forEach(item => {
-      if (item.getAttribute('data-network') === net) {
-        item.classList.add('active');
-      } else {
-        item.classList.remove('active');
-      }
-    });
-
-    // 3. Update labels & submit button
-    const planLabel = document.getElementById('plan-select-label');
-    if (planLabel) planLabel.textContent = `Select ${net} Data Plan`;
-
-    const submitBtn = document.getElementById('submit-btn');
-    if (submitBtn && !submitBtn.disabled) {
-      submitBtn.textContent = `⚡ Buy ${net} Data Now`;
+    function detectCategory(name) {
+      var u = String(name || '').toUpperCase();
+      if (u.indexOf('SME') !== -1) return 'SME';
+      if (u.indexOf('DATA SHARE') !== -1) return 'SHARE';
+      if (u.indexOf('CORPORATE') !== -1 || /\bCG\b/.test(u)) return 'CORPORATE';
+      if (u.indexOf('AWOOF') !== -1) return 'AWOOF';
+      if (u.indexOf('BROADBAND') !== -1 || u.indexOf('ROUTER') !== -1 || u.indexOf('MIFI') !== -1) return 'BROADBAND';
+      if (u.indexOf('DIRECT GIFTING') !== -1 || u.indexOf('GIFTING') !== -1 || u.indexOf('DIRECT') !== -1) return 'DIRECT';
+      return 'OTHER';
     }
 
-    // 4. Instantly repopulate dropdown without reloading the page
-    const planSelect = document.getElementById('plan-select');
-    if (planSelect) {
-      const netPlans = allPlans[net] || [];
-      if (netPlans.length > 0) {
-        let optionsHtml = '<option value="" disabled selected>— Choose your bundle —</option>';
-        netPlans.forEach(p => {
-          const formattedPrice = Number(p.amount).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-          optionsHtml += `<option value="${p.code}" data-amount="${p.amount}">${p.name}  •  ₦${formattedPrice}</option>`;
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    var networkSelect = document.getElementById('network-select');
+    var typeSelect = document.getElementById('plan-type-select');
+    var planSelect = document.getElementById('plan-select');
+    var phoneInput = document.getElementById('phone-input');
+    var chooseBtn = document.getElementById('choose-phone-btn');
+    var savedDrawer = document.getElementById('saved-phone-drawer');
+
+    function populateTypeDropdown() {
+      if (!typeSelect) return;
+      var netPlans = allPlans[currentNetwork] || [];
+      var counts = {};
+      netPlans.forEach(function(p) {
+        var cat = detectCategory(p.name);
+        counts[cat] = (counts[cat] || 0) + 1;
+      });
+      var present = CATEGORY_ORDER.filter(function(cat) { return counts[cat] > 0; });
+      if (activeCategory !== 'ALL' && !counts[activeCategory]) {
+        activeCategory = 'ALL';
+      }
+      var html = '<option value="ALL"' + (activeCategory === 'ALL' ? ' selected' : '') + '>All Types (' + netPlans.length + ')</option>';
+      present.forEach(function(cat) {
+        html += '<option value="' + cat + '"' + (activeCategory === cat ? ' selected' : '') + '>' + escapeHtml(CATEGORY_LABELS[cat]) + ' (' + counts[cat] + ')</option>';
+      });
+      typeSelect.innerHTML = html;
+    }
+
+    function populatePlanDropdown() {
+      if (!planSelect) return;
+      var netPlans = allPlans[currentNetwork] || [];
+      var filtered = netPlans.filter(function(p) {
+        return activeCategory === 'ALL' || detectCategory(p.name) === activeCategory;
+      });
+
+      if (!filtered.length) {
+        planSelect.innerHTML = '<option value="" disabled selected>No plans available for ' + escapeHtml(currentNetwork) + ' right now</option>';
+        selectPlan(null);
+        return;
+      }
+
+      var currentCode = selectedPlan ? String(selectedPlan.code) : '';
+      var html = '<option value="" disabled' + (!currentCode ? ' selected' : '') + '>Select Plan</option>';
+
+      if (activeCategory === 'ALL') {
+        var groups = {};
+        filtered.forEach(function(p) {
+          var cat = detectCategory(p.name);
+          if (!groups[cat]) groups[cat] = [];
+          groups[cat].push(p);
         });
-        planSelect.innerHTML = optionsHtml;
+        CATEGORY_ORDER.forEach(function(cat) {
+          if (!groups[cat] || !groups[cat].length) return;
+          html += '<optgroup label="' + escapeHtml(CATEGORY_LABELS[cat]) + '">';
+          groups[cat].forEach(function(p) {
+            var isSel = currentCode && String(p.code) === currentCode;
+            html += '<option value="' + escapeHtml(p.code) + '" data-amount="' + p.amount + '"' + (isSel ? ' selected' : '') + '>' + escapeHtml(p.name) + '  •  ₦' + formatMoney(p.amount) + '</option>';
+          });
+          html += '</optgroup>';
+        });
       } else {
-        planSelect.innerHTML = `<option value="" disabled selected>No plans available for ${net} right now</option>`;
+        filtered.forEach(function(p) {
+          var isSel = currentCode && String(p.code) === currentCode;
+          html += '<option value="' + escapeHtml(p.code) + '" data-amount="' + p.amount + '"' + (isSel ? ' selected' : '') + '>' + escapeHtml(p.name) + '  •  ₦' + formatMoney(p.amount) + '</option>';
+        });
+      }
+
+      planSelect.innerHTML = html;
+      if (currentCode && !filtered.some(function(p) { return String(p.code) === currentCode; })) {
+        selectPlan(null);
       }
     }
 
-    // 5. Reset plan selection & balance calculation
-    const amountInput = document.getElementById('data-amount');
-    if (amountInput) amountInput.value = '';
-    updateBalanceCalculation(0);
-
-    if (navigator.vibrate) navigator.vibrate(15);
-  }
-
-  function detectNetworkFromPhone(phone) {
-    if (!phone) return null;
-    let clean = phone.replace(/\D/g, '');
-    if (clean.startsWith('234')) clean = '0' + clean.slice(3);
-    if (clean.length < 4) return null;
-    const p4 = clean.slice(0, 4);
-    const p5 = clean.slice(0, 5);
-
-    const mtn = ['0803', '0806', '0703', '0706', '0813', '0816', '0810', '0814', '0903', '0906', '0913', '0916', '0704'];
-    const airtel = ['0802', '0808', '0708', '0812', '0701', '0902', '0901', '0904', '0907', '0912', '0911'];
-    const glo = ['0805', '0807', '0705', '0815', '0811', '0905', '0915'];
-    const etisalat = ['0809', '0817', '0818', '0909', '0908'];
-
-    if (mtn.includes(p4) || p5 === '07025' || p5 === '07026') return 'MTN';
-    if (airtel.includes(p4)) return 'AIRTEL';
-    if (glo.includes(p4)) return 'GLO';
-    if (etisalat.includes(p4)) return '9MOBILE';
-    return null;
-  }
-
-  function handlePhoneInput(phone) {
-    const detected = detectNetworkFromPhone(phone);
-    const badge = document.getElementById('detected-net-badge');
-    if (detected) {
-      if (badge) {
-        badge.style.display = 'inline-block';
-        badge.textContent = `📶 Auto-detected: ${detected}`;
-      }
-      // Instant switch with ZERO page reload
-      if (detected !== currentNetwork) {
-        switchNetwork(detected);
-      }
-    } else {
-      if (badge) badge.style.display = 'none';
+    function selectPlan(plan) {
+      selectedPlan = plan;
+      var amtInput = document.getElementById('data-amount');
+      if (amtInput) amtInput.value = plan ? plan.amount : '';
+      updateBalanceCalculation(plan ? Number(plan.amount) : 0);
+      if (plan && navigator.vibrate) navigator.vibrate(15);
     }
-  }
 
-  function handlePlanSelect(selectEl) {
-    const selectedOption = selectEl.options[selectEl.selectedIndex];
-    const amount = parseFloat(selectedOption.dataset.amount) || 0;
-    document.getElementById('data-amount').value = amount;
-    updateBalanceCalculation(amount);
-    if (navigator.vibrate) navigator.vibrate(15);
-  }
+    function switchNetwork(net) {
+      if (!net) return;
+      currentNetwork = net;
+      if (networkSelect && networkSelect.value !== net) networkSelect.value = net;
+      var btnText = document.getElementById('submit-btn-text');
+      if (btnText) btnText.textContent = 'Buy ' + net + ' Data Now';
+      activeCategory = 'ALL';
+      selectedPlan = null;
+      populateTypeDropdown();
+      populatePlanDropdown();
+      selectPlan(null);
+    }
 
-  function updateBalanceCalculation(amt) {
-    const costSpan = document.getElementById('calc-cost');
-    const remSpan = document.getElementById('calc-remaining');
-    const card = document.getElementById('balance-calc-card');
-    const statusLabel = document.getElementById('calc-status-label');
-    const errMsg = document.getElementById('calc-insufficient-msg');
-    const submitBtn = document.getElementById('submit-btn');
+    function detectNetworkFromPhone(phone) {
+      if (!phone) return null;
+      var clean = phone.replace(/\D/g, '');
+      if (clean.indexOf('234') === 0) clean = '0' + clean.slice(3);
+      if (clean.length < 4) return null;
+      var p4 = clean.slice(0, 4);
+      var p5 = clean.slice(0, 5);
+      var mtn = ['0803', '0806', '0703', '0706', '0813', '0816', '0810', '0814', '0903', '0906', '0913', '0916', '0704'];
+      var airtel = ['0802', '0808', '0708', '0812', '0701', '0902', '0901', '0904', '0907', '0912', '0911'];
+      var glo = ['0805', '0807', '0705', '0815', '0811', '0905', '0915'];
+      var etisalat = ['0809', '0817', '0818', '0909', '0908'];
+      if (mtn.indexOf(p4) !== -1 || p5 === '07025' || p5 === '07026') return 'MTN';
+      if (airtel.indexOf(p4) !== -1) return 'AIRTEL';
+      if (glo.indexOf(p4) !== -1) return 'GLO';
+      if (etisalat.indexOf(p4) !== -1) return '9MOBILE';
+      return null;
+    }
 
-    costSpan.textContent = '₦' + amt.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    function handlePhoneInput(phone) {
+      var detected = detectNetworkFromPhone(phone);
+      var badge = document.getElementById('detected-net-badge');
+      var badgeText = document.getElementById('detected-net-text');
+      if (detected) {
+        if (badge) badge.style.display = 'inline-flex';
+        if (badgeText) badgeText.textContent = 'Auto-detected: ' + detected;
+        if (detected !== currentNetwork && !selectedPlan) {
+          switchNetwork(detected);
+        }
+      } else if (badge) {
+        badge.style.display = 'none';
+      }
+    }
 
-    if (amt > 0) {
-      const remaining = userBalance - amt;
-      if (remaining < 0) {
-        card.classList.add('insufficient');
-        card.classList.remove('sufficient');
-        statusLabel.textContent = 'Shortfall:';
-        remSpan.style.color = '#dc2626';
-        remSpan.textContent = '-₦' + Math.abs(remaining).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        errMsg.style.display = 'block';
-        submitBtn.disabled = true;
-        submitBtn.style.opacity = '0.6';
-        submitBtn.textContent = '⚠️ Insufficient Wallet Balance';
+    function updateBalanceCalculation(amt) {
+      var costSpan = document.getElementById('calc-cost');
+      var remSpan = document.getElementById('calc-remaining');
+      var card = document.getElementById('balance-calc-card');
+      var statusLabel = document.getElementById('calc-status-label');
+      var errMsg = document.getElementById('calc-insufficient-msg');
+      var submitBtn = document.getElementById('submit-btn');
+      var btnText = document.getElementById('submit-btn-text');
+
+      if (costSpan) costSpan.textContent = '₦' + formatMoney(amt);
+
+      if (amt > 0) {
+        var remaining = userBalance - amt;
+        if (remaining < 0) {
+          card.classList.add('insufficient');
+          card.classList.remove('sufficient');
+          statusLabel.textContent = 'Shortfall:';
+          remSpan.style.color = '#dc2626';
+          remSpan.textContent = '-₦' + formatMoney(Math.abs(remaining));
+          errMsg.style.display = 'flex';
+          submitBtn.disabled = true;
+          submitBtn.style.opacity = '0.6';
+          if (btnText) btnText.textContent = 'Insufficient Wallet Balance';
+        } else {
+          card.classList.add('sufficient');
+          card.classList.remove('insufficient');
+          statusLabel.textContent = 'Balance After:';
+          remSpan.style.color = '#16a34a';
+          remSpan.textContent = '₦' + formatMoney(remaining);
+          errMsg.style.display = 'none';
+          submitBtn.disabled = false;
+          submitBtn.style.opacity = '1';
+          if (btnText) btnText.textContent = 'Buy ' + currentNetwork + ' Data Now';
+        }
       } else {
-        card.classList.add('sufficient');
-        card.classList.remove('insufficient');
-        statusLabel.textContent = 'Balance After:';
+        card.classList.remove('insufficient', 'sufficient');
+        statusLabel.textContent = 'Balance After Purchase:';
         remSpan.style.color = '#16a34a';
-        remSpan.textContent = '₦' + remaining.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        remSpan.textContent = '₦' + formatMoney(userBalance);
         errMsg.style.display = 'none';
         submitBtn.disabled = false;
         submitBtn.style.opacity = '1';
-        submitBtn.textContent = '⚡ Buy ' + currentNetwork + ' Data Now';
+        if (btnText) btnText.textContent = 'Buy ' + currentNetwork + ' Data Now';
       }
-    } else {
-      card.classList.remove('insufficient');
-      card.classList.remove('sufficient');
-      statusLabel.textContent = 'Balance After Purchase:';
-      remSpan.style.color = '#16a34a';
-      remSpan.textContent = '₦' + userBalance.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-      errMsg.style.display = 'none';
-      submitBtn.disabled = false;
-      submitBtn.style.opacity = '1';
-      submitBtn.textContent = '⚡ Buy ' + currentNetwork + ' Data Now';
     }
-  }
 
-  function initDataPhoneDetection() {
-    if (!document.getElementById('data-purchase-form') || typeof detectNetworkFromPhone !== 'function') return;
-    const p = document.getElementById('phone-input');
-    if (p && p.value) {
-      const detected = detectNetworkFromPhone(p.value);
-      const badge = document.getElementById('detected-net-badge');
-      if (detected && badge) {
-        badge.style.display = 'inline-block';
-        badge.textContent = `📶 Auto-detected: ${detected}`;
-      }
+    if (networkSelect) {
+      networkSelect.addEventListener('change', function() {
+        switchNetwork(this.value);
+      });
     }
-  }
-  document.addEventListener('DOMContentLoaded', initDataPhoneDetection);
-  if (!window.__wajDataPageReadyBound) {
-    window.__wajDataPageReadyBound = true;
-    document.addEventListener('waj:page-ready', initDataPhoneDetection);
-  }
+
+    if (typeSelect) {
+      typeSelect.addEventListener('change', function() {
+        activeCategory = this.value || 'ALL';
+        selectedPlan = null;
+        populatePlanDropdown();
+        selectPlan(null);
+      });
+    }
+
+    if (planSelect) {
+      planSelect.addEventListener('change', function() {
+        var code = this.value;
+        var netPlans = allPlans[currentNetwork] || [];
+        var match = netPlans.find(function(x) { return String(x.code) === String(code); }) || null;
+        selectPlan(match);
+      });
+    }
+
+    if (phoneInput) {
+      phoneInput.addEventListener('input', function() { handlePhoneInput(this.value); });
+      if (phoneInput.value) handlePhoneInput(phoneInput.value);
+    }
+
+    if (chooseBtn && savedDrawer) {
+      chooseBtn.addEventListener('click', function() {
+        var open = savedDrawer.classList.toggle('open');
+        chooseBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      savedDrawer.querySelectorAll('.saved-picker-item').forEach(function(item) {
+        item.addEventListener('click', function() {
+          var ph = item.getAttribute('data-phone');
+          var net = item.getAttribute('data-network');
+          if (phoneInput && ph) {
+            phoneInput.value = ph;
+            handlePhoneInput(ph);
+          }
+          if (net && ['MTN', 'AIRTEL', 'GLO', '9MOBILE'].indexOf(net.toUpperCase()) !== -1 && !selectedPlan) {
+            switchNetwork(net.toUpperCase());
+          }
+          savedDrawer.classList.remove('open');
+          chooseBtn.setAttribute('aria-expanded', 'false');
+        });
+      });
+    }
+
+    var form = document.getElementById('data-purchase-form');
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        if (form.dataset.confirmed === 'true') return;
+        if (!selectedPlan) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof window.wajToast === 'function') {
+            window.wajToast('Please select a data plan first.', 'error');
+          }
+          return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var phoneVal = phoneInput ? phoneInput.value.trim() : '';
+        var remaining = userBalance - Number(selectedPlan.amount);
+        window.wajOpenConfirmModal('Confirm Data Purchase', [
+          { label: 'Network', value: currentNetwork },
+          { label: 'Bundle', value: selectedPlan.name },
+          { label: 'Recipient', value: phoneVal },
+          { label: 'Amount', value: '₦' + formatMoney(selectedPlan.amount) },
+          { label: 'Balance After', value: '₦' + formatMoney(Math.max(0, remaining)) }
+        ], function() {
+          form.dataset.confirmed = 'true';
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
+        });
+      });
+    }
+
+    populateTypeDropdown();
+    populatePlanDropdown();
+  })();
 </script>
 {% endblock %}

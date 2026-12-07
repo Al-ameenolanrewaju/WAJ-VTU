@@ -1,37 +1,281 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
+{% block title %}Cable TV Subscription | WAJ VTU{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
 {% include "web/_header.html" %}
+
 <main class="page-shell">
-  <div class="page-heading"><div><h1>TV subscription</h1><p>Keep your entertainment active with a quick renewal.</p></div><a class="page-back" href="{{ url_for('web.dashboard') }}">Back to dashboard</a></div>
-  <div class="form-card">
-    <form method="GET" action="{{ url_for('web.cable_page') }}">
-      <label>TV provider</label>
-      <select name="provider" onchange="this.form.requestSubmit()">
-        {% for p in ["DSTV", "GOTV", "STARTIMES"] %}
-        <option value="{{ p }}" {{ "selected" if p == provider }}>{{ p }}</option>
-        {% endfor %}
-      </select>
-    </form>
+  <div class="page-heading">
+    <div>
+      <h1>TV Subscription</h1>
+      <p>Verify your smartcard and renew DSTV, GOtv, or StarTimes instantly.</p>
+    </div>
+    <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
+      {{ icon('arrow-left', 14) }}
+      <span>Back to dashboard</span>
+    </a>
+  </div>
+
+  <div class="form-card" style="max-width: 620px; margin: 0 auto;">
+    <label style="margin-bottom: 10px;">Select TV Provider</label>
+    <div class="provider-grid">
+      {% for p in ["DSTV", "GOTV", "STARTIMES"] %}
+      <a href="{{ url_for('web.cable_page', provider=p) }}" class="provider-pill-card {{ 'active' if p == provider|upper else '' }}">
+        {{ icon('tv', 20) }}
+        <span>{{ p }}</span>
+      </a>
+      {% endfor %}
+    </div>
 
     {% if plans %}
-    <form method="POST" action="{{ url_for('web.cable_page') }}">
-      <input type="hidden" name="provider" value="{{ provider }}">
-      <label>Smartcard / IUC number</label>
-      {% if saved_services %}<select onchange="document.querySelector('[name=smartcard]').value=this.value"><option value="">Use a saved account</option>{% for saved in saved_services %}<option value="{{ saved.identifier }}">{{ saved.label }}</option>{% endfor %}</select>{% endif %}
-      <input name="smartcard" placeholder="Enter customer number" required>
-      <label>Subscription plan</label>
-      <select name="plan_code" required>
-        <option value="" disabled selected>Select a TV plan</option>
-        {% for plan in plans %}<option value="{{ plan.code }}">{{ plan.name }} - ₦{{ "{:,.2f}".format(plan.amount) }}</option>{% endfor %}
+    <form method="POST" action="{{ url_for('web.cable_page') }}" id="cable-form">
+      <input type="hidden" name="provider" id="cable-provider-input" value="{{ provider|upper }}">
+      <input type="hidden" name="plan_code" id="cable-plan-code" required>
+
+      <label for="smartcard-input">Smartcard / IUC Number</label>
+      {% if saved_services %}
+      <select id="cable-saved-select" style="margin-bottom: 10px; font-size: 13px; color: #52525b; background: #fafaf9;">
+        <option value="">Use a saved decoder...</option>
+        {% for saved in saved_services %}
+        <option value="{{ saved.identifier }}">{{ saved.label or saved.identifier }} ({{ saved.identifier }})</option>
+        {% endfor %}
       </select>
-      <label><input type="checkbox" name="save_service"> Save this account for next time</label>
-      <input name="save_label" placeholder="Label (optional)">
-      <button type="submit">Subscribe</button>
+      {% endif %}
+
+      <div class="verify-input-row">
+        <input id="smartcard-input" name="smartcard" type="text" inputmode="numeric" value="{{ request.args.get('smartcard', '') }}" placeholder="Enter smartcard / IUC number" required>
+        <button type="button" class="verify-btn" id="verify-smartcard-btn">
+          {{ icon('search', 14) }}
+          <span>Verify</span>
+        </button>
+      </div>
+      <div class="verify-status" id="cable-verify-status"></div>
+
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+        <label style="margin: 0;">Select {{ provider|upper }} Bouquet</label>
+        <span id="cable-selected-pill" style="font-size: 11.5px; font-weight: 700; color: var(--slate);">No plan selected</span>
+      </div>
+
+      <div class="plan-search-wrap">
+        {{ icon('search', 15) }}
+        <input type="search" id="cable-plan-search" placeholder="Search bouquet (e.g. Compact, Jinja, Nova)..." aria-label="Search TV plans">
+      </div>
+
+      <div class="plan-grid" id="cable-plan-grid">
+        {% for plan in plans %}
+        <button type="button" class="plan-card" data-code="{{ plan.code }}" data-name="{{ plan.name }}" data-amount="{{ plan.amount }}">
+          <div class="plan-card-name">{{ plan.name }}</div>
+          <div class="plan-card-bottom">
+            <span class="plan-card-price">₦{{ "{:,.2f}".format(plan.amount) }}</span>
+            <span class="plan-card-tag">{{ provider|upper }}</span>
+          </div>
+        </button>
+        {% endfor %}
+      </div>
+
+      <div class="balance-calc-card" id="cable-balance-card">
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Wallet Balance:</span>
+          <strong>₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Plan Price:</span>
+          <strong id="cable-calc-cost">₦0.00</strong>
+        </div>
+        <div class="balance-calc-row" style="border-top: 1px dashed #e4e4e7; margin-top: 4px; padding-top: 6px;">
+          <span style="font-weight: 700;" id="cable-status-label">Balance After Purchase:</span>
+          <strong id="cable-calc-remaining" style="color: #16a34a; font-size: 14px;">₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div id="cable-insufficient-msg" style="display: none; margin-top: 8px; color: #dc2626; font-size: 12px; font-weight: 600; align-items: center; gap: 6px;">
+          {{ icon('alert', 14) }}
+          <span>Insufficient balance. <a href="{{ url_for('web.fund_wallet') }}" style="color: #dc2626; text-decoration: underline; font-weight: 800;">Fund your wallet</a> to continue.</span>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label class="checkbox-row">
+          <input type="checkbox" name="save_service" id="cable-save-cb">
+          <span>Save this smartcard for next time</span>
+        </label>
+        <input name="save_label" id="cable-save-label" placeholder="Label (optional, e.g. Living Room DSTV)" style="display: none; margin-top: 4px; font-size: 13px;">
+      </div>
+
+      <button type="submit" id="cable-submit-btn" style="padding: 14px; font-size: 15px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+        {{ icon('tv', 16) }}
+        <span id="cable-submit-text">Subscribe {{ provider|upper }}</span>
+      </button>
     </form>
     {% else %}
-    <p>No TV plans are available right now.</p>
+    <div style="text-align: center; padding: 24px 12px; color: var(--slate);">
+      <p>No {{ provider|upper }} plans are available right now.</p>
+    </div>
     {% endif %}
   </div>
 </main>
+
+<script>
+  (function() {
+    var userBalance = {{ user.wallet_balance|float }};
+    var provider = "{{ provider|upper }}";
+    var selectedPlan = null;
+    var verifiedName = '';
+
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    var smartcardInput = document.getElementById('smartcard-input');
+    var verifyBtn = document.getElementById('verify-smartcard-btn');
+    var verifyStatus = document.getElementById('cable-verify-status');
+    var savedSelect = document.getElementById('cable-saved-select');
+    var searchInput = document.getElementById('cable-plan-search');
+    var planCards = document.querySelectorAll('#cable-plan-grid .plan-card');
+    var planCodeInput = document.getElementById('cable-plan-code');
+    var selectedPill = document.getElementById('cable-selected-pill');
+    var saveCb = document.getElementById('cable-save-cb');
+    var saveLabel = document.getElementById('cable-save-label');
+
+    async function verifySmartcard() {
+      var num = (smartcardInput ? smartcardInput.value : '').trim();
+      if (!num || num.length < 6) {
+        if (typeof window.wajToast === 'function') window.wajToast('Enter a valid smartcard or IUC number.', 'error');
+        return;
+      }
+      if (verifyBtn) verifyBtn.disabled = true;
+      if (verifyStatus) {
+        verifyStatus.className = 'verify-status loading';
+        verifyStatus.innerHTML = '<span>Verifying ' + provider + ' smartcard...</span>';
+      }
+      try {
+        var res = await fetch('/verify/smartcard?provider=' + encodeURIComponent(provider) + '&smartcard=' + encodeURIComponent(num));
+        var data = await res.json();
+        if (data.valid) {
+          verifiedName = data.name || 'Verified Customer';
+          verifyStatus.className = 'verify-status valid';
+          verifyStatus.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('check-circle', 15) : '') + '<span>Customer: <strong>' + verifiedName + '</strong></span>';
+        } else {
+          verifiedName = '';
+          verifyStatus.className = 'verify-status invalid';
+          verifyStatus.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('alert', 15) : '') + '<span>' + (data.name || 'Could not verify smartcard number.') + '</span>';
+        }
+      } catch (e) {
+        verifyStatus.className = 'verify-status invalid';
+        verifyStatus.textContent = 'Verification failed. Please double-check your smartcard number.';
+      } finally {
+        if (verifyBtn) verifyBtn.disabled = false;
+      }
+    }
+
+    if (verifyBtn) verifyBtn.addEventListener('click', verifySmartcard);
+    if (savedSelect) {
+      savedSelect.addEventListener('change', function() {
+        if (this.value && smartcardInput) {
+          smartcardInput.value = this.value;
+          verifySmartcard();
+        }
+      });
+    }
+
+    function updateBalance(amt) {
+      var costEl = document.getElementById('cable-calc-cost');
+      var remEl = document.getElementById('cable-calc-remaining');
+      var card = document.getElementById('cable-balance-card');
+      var label = document.getElementById('cable-status-label');
+      var err = document.getElementById('cable-insufficient-msg');
+      var btn = document.getElementById('cable-submit-btn');
+      var btnText = document.getElementById('cable-submit-text');
+
+      if (costEl) costEl.textContent = '₦' + formatMoney(amt);
+      if (amt > 0) {
+        var rem = userBalance - amt;
+        if (rem < 0) {
+          card.classList.add('insufficient');
+          card.classList.remove('sufficient');
+          label.textContent = 'Shortfall:';
+          remEl.style.color = '#dc2626';
+          remEl.textContent = '-₦' + formatMoney(Math.abs(rem));
+          err.style.display = 'flex';
+          btn.disabled = true;
+          btn.style.opacity = '0.6';
+          if (btnText) btnText.textContent = 'Insufficient Wallet Balance';
+        } else {
+          card.classList.add('sufficient');
+          card.classList.remove('insufficient');
+          label.textContent = 'Balance After:';
+          remEl.style.color = '#16a34a';
+          remEl.textContent = '₦' + formatMoney(rem);
+          err.style.display = 'none';
+          btn.disabled = false;
+          btn.style.opacity = '1';
+          if (btnText) btnText.textContent = 'Subscribe ' + provider;
+        }
+      }
+    }
+
+    planCards.forEach(function(card) {
+      card.addEventListener('click', function() {
+        planCards.forEach(function(c) { c.classList.remove('selected'); });
+        card.classList.add('selected');
+        selectedPlan = {
+          code: card.getAttribute('data-code'),
+          name: card.getAttribute('data-name'),
+          amount: parseFloat(card.getAttribute('data-amount')) || 0
+        };
+        if (planCodeInput) planCodeInput.value = selectedPlan.code;
+        if (selectedPill) {
+          selectedPill.textContent = selectedPlan.name + ' • ₦' + formatMoney(selectedPlan.amount);
+          selectedPill.style.color = '#09090b';
+        }
+        updateBalance(selectedPlan.amount);
+        if (navigator.vibrate) navigator.vibrate(15);
+      });
+    });
+
+    if (searchInput) {
+      searchInput.addEventListener('input', function() {
+        var q = this.value.trim().toLowerCase();
+        planCards.forEach(function(card) {
+          var name = (card.getAttribute('data-name') || '').toLowerCase();
+          var amt = String(card.getAttribute('data-amount') || '');
+          card.style.display = (!q || name.indexOf(q) !== -1 || amt.indexOf(q) !== -1) ? '' : 'none';
+        });
+      });
+    }
+
+    if (saveCb && saveLabel) {
+      saveCb.addEventListener('change', function() {
+        saveLabel.style.display = this.checked ? 'block' : 'none';
+      });
+    }
+
+    var form = document.getElementById('cable-form');
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        if (form.dataset.confirmed === 'true') return;
+        if (!selectedPlan) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof window.wajToast === 'function') window.wajToast('Please select a TV plan first.', 'error');
+          return;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var rows = [
+          { label: 'Provider', value: provider },
+          { label: 'Smartcard / IUC', value: smartcardInput ? smartcardInput.value.trim() : '' }
+        ];
+        if (verifiedName) rows.push({ label: 'Customer Name', value: verifiedName });
+        rows.push({ label: 'Bouquet', value: selectedPlan.name });
+        rows.push({ label: 'Amount', value: '₦' + formatMoney(selectedPlan.amount) });
+        rows.push({ label: 'Balance After', value: '₦' + formatMoney(Math.max(0, userBalance - selectedPlan.amount)) });
+        window.wajOpenConfirmModal('Confirm Cable TV Subscription', rows, function() {
+          form.dataset.confirmed = 'true';
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
+        });
+      });
+    }
+  })();
+</script>
 {% endblock %}

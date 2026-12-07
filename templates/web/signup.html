@@ -1,7 +1,14 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
+{% block title %}Create Account | WAJ VTU{% endblock %}
 {% block content %}
 <div class="auth-wrap">
-  <div class="auth-brand-row"><a class="site-brand" href="{{ url_for('web.home') }}">WAJ <span>VTU</span></a><a class="auth-home" href="{{ url_for('web.home') }}">Home</a></div>
+  <div class="auth-brand-row">
+    <a class="site-brand" href="{{ url_for('web.home') }}">
+      <span class="site-brand-icon">{{ icon('zap', 17) }}</span>WAJ <span>VTU</span>
+    </a>
+    <a class="auth-home" href="{{ url_for('web.home') }}">Home</a>
+  </div>
   <div class="auth-card">
     <h1>Create your wallet</h1>
     {% with messages = get_flashed_messages(with_categories=true) %}
@@ -10,14 +17,20 @@
     <form method="POST">
       <input type="hidden" name="ref" value="{{ ref_code or request.args.get('ref', '') }}">
       {% if ref_code or request.args.get('ref') %}
-      <div style="font-size: 13px; color: #16a34a; font-weight: 600; margin-bottom: 12px; padding: 6px 12px; background: #dcfce7; border-radius: 8px; text-align: center;">
-        🎁 Referral code applied: <strong>{{ ref_code or request.args.get('ref') }}</strong>
+      <div style="font-size: 13px; color: #15803d; font-weight: 600; margin-bottom: 14px; padding: 8px 12px; background: #dcfce7; border: 1px solid #bbf7d0; border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 6px;">
+        {{ icon('gift', 15) }}
+        <span>Referral code applied: <strong>{{ ref_code or request.args.get('ref') }}</strong></span>
       </div>
       {% endif %}
-      <input name="name" placeholder="Full name">
-      <input name="email" type="email" placeholder="Email" required>
-      <input name="phone" placeholder="Phone number (e.g. 08012345678)" required>
-      <input name="password" type="password" placeholder="Password" required minlength="8">
+      <input name="name" placeholder="Full name" autocomplete="name">
+      <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+      <input name="phone" type="tel" inputmode="tel" placeholder="Phone number (e.g. 08012345678)" autocomplete="tel" required>
+      <div style="position: relative;">
+        <input id="signup-password" name="password" type="password" placeholder="Password (min 8 characters)" autocomplete="new-password" required minlength="8" style="padding-right: 42px;">
+        <button type="button" aria-label="Toggle password visibility" onclick="var p=document.getElementById('signup-password'); if(p){ p.type = p.type === 'password' ? 'text' : 'password'; this.innerHTML = window.wajSvg(p.type === 'password' ? 'eye' : 'eye-off', 16); }" style="position: absolute; right: 10px; top: 12px; background: transparent; border: none; color: #71717a; cursor: pointer; display: inline-flex; padding: 2px;">
+          {{ icon('eye', 16) }}
+        </button>
+      </div>
       <button type="submit">Create WAJ VTU account</button>
     </form>
     <div class="auth-switch">Already have an account? <a href="{{ url_for('auth.login') }}">Log in</a></div>

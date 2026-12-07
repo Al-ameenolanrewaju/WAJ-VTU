@@ -1,15 +1,27 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
+{% block title %}Log In | WAJ VTU{% endblock %}
 {% block content %}
 <div class="auth-wrap">
-  <div class="auth-brand-row"><a class="site-brand" href="{{ url_for('web.home') }}">WAJ <span>VTU</span></a><a class="auth-home" href="{{ url_for('web.home') }}">Home</a></div>
+  <div class="auth-brand-row">
+    <a class="site-brand" href="{{ url_for('web.home') }}">
+      <span class="site-brand-icon">{{ icon('zap', 17) }}</span>WAJ <span>VTU</span>
+    </a>
+    <a class="auth-home" href="{{ url_for('web.home') }}">Home</a>
+  </div>
   <div class="auth-card">
     <h1>Welcome back</h1>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
     {% endwith %}
     <form method="POST">
-      <input name="email" type="email" placeholder="Email" required>
-      <input name="password" type="password" placeholder="Password (customers only)">
+      <input name="email" type="email" placeholder="Email" autocomplete="email" required>
+      <div style="position: relative;">
+        <input id="login-password" name="password" type="password" placeholder="Password (customers only)" autocomplete="current-password" style="padding-right: 42px;">
+        <button type="button" aria-label="Toggle password visibility" onclick="var p=document.getElementById('login-password'); if(p){ p.type = p.type === 'password' ? 'text' : 'password'; this.innerHTML = window.wajSvg(p.type === 'password' ? 'eye' : 'eye-off', 16); }" style="position: absolute; right: 10px; top: 12px; background: transparent; border: none; color: #71717a; cursor: pointer; display: inline-flex; padding: 2px;">
+          {{ icon('eye', 16) }}
+        </button>
+      </div>
       <button type="submit">Log in to your wallet</button>
     </form>
     <div class="auth-switch"><a href="{{ url_for('auth.forgot_password') }}">Forgot password?</a></div>

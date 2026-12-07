@@ -93,6 +93,11 @@
   a { color: inherit; text-decoration: none; }
   img, video { max-width: 100%; height: auto; }
   button, input, select, textarea { font-family: inherit; }
+  .waj-icon {
+    display: inline-block;
+    vertical-align: -0.15em;
+    flex-shrink: 0;
+  }
 
   .app {
     width: 100%;
@@ -1735,6 +1740,436 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
 
+  form input[type="checkbox"], form input[type="radio"] {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    accent-color: #090909;
+    cursor: pointer;
+  }
+
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    text-transform: none !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: var(--indigo) !important;
+    margin-bottom: 10px !important;
+  }
+
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--border-light);
+    color: var(--indigo);
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .btn-secondary:hover { background: var(--border); }
+
+  /* Quick Amount Chips & Segmented Toggles */
+  .quick-chips {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .quick-chip {
+    padding: 9px 10px;
+    background: #f4f4f5;
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--indigo);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+  }
+  .quick-chip:hover { background: #fef9c3; border-color: var(--amber-dark); }
+  .quick-chip.active {
+    background: #090909;
+    color: var(--amber);
+    border-color: #090909;
+  }
+
+  .meter-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+    background: #f4f4f5;
+    padding: 4px;
+    border-radius: 10px;
+    margin-bottom: 16px;
+  }
+  .meter-toggle-btn {
+    padding: 9px 12px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--slate);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .meter-toggle-btn.active {
+    background: #ffffff;
+    color: var(--indigo);
+    font-weight: 700;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Provider / Network / Exam Cards */
+  .provider-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .provider-pill-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 10px;
+    background: #fafaf9;
+    border: 1.5px solid var(--border);
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--indigo);
+  }
+  .provider-pill-card:hover { border-color: var(--amber-dark); background: #fffbeb; }
+  .provider-pill-card.active {
+    background: #090909;
+    color: var(--amber);
+    border-color: #090909;
+    box-shadow: 0 4px 12px rgba(9, 9, 9, 0.14);
+  }
+
+  /* Live Verification Status */
+  .verify-input-row {
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+    margin-bottom: 10px;
+  }
+  .verify-input-row input { margin-bottom: 0; flex: 1; }
+  .verify-btn {
+    padding: 0 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid #090909;
+    background: #090909;
+    color: var(--amber);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: opacity 0.15s ease;
+  }
+  .verify-btn:hover { opacity: 0.9; }
+  .verify-btn:disabled { opacity: 0.6; cursor: wait; }
+  .verify-status {
+    display: none;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    align-items: center;
+    gap: 8px;
+  }
+  .verify-status.valid {
+    display: flex;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+  }
+  .verify-status.invalid {
+    display: flex;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+  }
+  .verify-status.loading {
+    display: flex;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    color: #92400e;
+  }
+
+  /* Data Plan Tabs, Search & Cards */
+  .plan-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+    scrollbar-width: none;
+  }
+  .plan-tabs::-webkit-scrollbar { display: none; }
+  .plan-tab {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .plan-tab.active {
+    background: #090909;
+    color: var(--amber);
+    border-color: #090909;
+  }
+  .plan-search-wrap {
+    position: relative;
+    margin-bottom: 12px;
+  }
+  .plan-search-wrap .waj-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--slate-light);
+    pointer-events: none;
+  }
+  .plan-search-wrap input {
+    padding-left: 36px;
+    margin-bottom: 0;
+    font-size: 13px;
+    background: #fafaf9;
+  }
+  .plan-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    max-height: 310px;
+    overflow-y: auto;
+    padding: 2px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 480px) {
+    .plan-grid { grid-template-columns: 1fr; max-height: 280px; }
+  }
+  .plan-card {
+    text-align: left;
+    background: #ffffff;
+    border: 1.5px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .plan-card:hover { border-color: var(--amber-dark); background: #fffdf5; }
+  .plan-card.selected {
+    border-color: #090909;
+    background: #fffbeb;
+    box-shadow: 0 0 0 2px rgba(255, 221, 0, 0.5);
+  }
+  .plan-card-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--indigo);
+    line-height: 1.35;
+  }
+  .plan-card-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .plan-card-price {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    color: #090909;
+  }
+  .plan-card-tag {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: #f4f4f5;
+    color: var(--slate);
+  }
+  .plan-card.selected .plan-card-tag {
+    background: #090909;
+    color: var(--amber);
+  }
+
+  /* Transaction Filters */
+  .tx-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .tx-search-box {
+    position: relative;
+    flex: 1;
+    min-width: 220px;
+  }
+  .tx-search-box .waj-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--slate-light);
+    pointer-events: none;
+  }
+  .tx-search-box input {
+    margin-bottom: 0;
+    padding: 10px 12px 10px 36px;
+    font-size: 13px;
+  }
+  .tx-filter-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .tx-filter-pill {
+    padding: 7px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: #ffffff;
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tx-filter-pill.active {
+    background: #090909;
+    color: var(--amber);
+    border-color: #090909;
+  }
+
+  /* Toast Stack */
+  .waj-toast-container {
+    position: fixed;
+    top: 76px;
+    right: 16px;
+    z-index: 10050;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+  }
+  .waj-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #09090b;
+    color: #ffffff;
+    border: 1px solid #27272a;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    animation: wajToastIn 0.2s ease-out;
+  }
+  .waj-toast.success { border-color: #16a34a; }
+  .waj-toast.error { border-color: #dc2626; background: #1c0b0b; }
+  .waj-toast.info { border-color: var(--amber); }
+  .waj-toast-icon { flex-shrink: 0; margin-top: 1px; }
+  .waj-toast.success .waj-toast-icon { color: #4ade80; }
+  .waj-toast.error .waj-toast-icon { color: #f87171; }
+  .waj-toast.info .waj-toast-icon { color: var(--amber); }
+  .waj-toast-close {
+    margin-left: auto;
+    background: transparent;
+    border: none;
+    color: #a1a1aa;
+    cursor: pointer;
+    padding: 2px;
+    line-height: 1;
+  }
+  @keyframes wajToastIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Purchase Confirmation Modal */
+  .confirm-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+    background: rgba(9, 9, 9, 0.72);
+    backdrop-filter: blur(3px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .confirm-modal-box {
+    width: 100%;
+    max-width: 400px;
+    background: #ffffff;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    animation: modalScale 0.18s ease-out;
+  }
+  .confirm-modal-title {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--indigo);
+    margin-bottom: 4px;
+  }
+  .confirm-summary-list {
+    margin: 16px 0 20px;
+    background: #fafaf9;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px 14px;
+  }
+  .confirm-summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 0;
+    border-bottom: 1px dashed var(--border);
+    font-size: 13px;
+    gap: 12px;
+  }
+  .confirm-summary-row:last-child { border-bottom: none; }
+  .confirm-summary-row span { color: var(--slate-light); }
+  .confirm-summary-row strong { color: var(--indigo); text-align: right; word-break: break-word; }
+
   form input:focus, form select:focus, form textarea:focus {
     outline: none;
     border-color: var(--amber);
@@ -2199,33 +2634,84 @@
   }
 
   @media (max-width: 768px) {
-    .site-nav-container { padding: 0 16px; height: 60px; }
+    .site-nav-container { padding: 0 14px; height: 58px; gap: 10px; }
+    .site-nav-right { gap: 8px; }
     .site-desktop-links, #site-desktop-links { display: none; }
     .site-menu-toggle { display: none !important; }
     .nav-user-cluster { display: none; }
     .mobile-bottom-nav { display: flex; }
-    
-    .customer-dashboard-container { padding: 16px 16px calc(88px + env(safe-area-inset-bottom, 0px)); }
-    .page-shell { padding: 16px 16px calc(90px + env(safe-area-inset-bottom, 0px)); }
-    .welcome-box { flex-direction: column; align-items: flex-start; gap: 10px; }
-    .welcome-title { font-size: 22px; }
-    .wallet-card-main { padding: 22px 20px; }
-    .wallet-figure { font-size: 34px; margin-bottom: 18px; }
-    .wallet-card-footer { padding: 12px 20px; grid-template-columns: 1fr; gap: 10px; }
-    
-    .services-action-grid { grid-template-columns: 1fr; gap: 10px; }
-    .service-action-tile { padding: 14px 16px; }
-    
-    .ref-metrics-inline { flex-wrap: wrap; gap: 14px; }
-    .ref-share-row { flex-direction: column; align-items: stretch; }
-    
-    .compact-referral-card { padding: 20px; }
-    .modern-table th, .modern-table td { padding: 10px 12px; }
-    .tx-cell-date { display: none; }
-    .tx-mobile-date { display: block; }
-    
-    .page-shell { padding: 16px 14px 88px; }
-    .form-card { padding: 20px 16px; }
+
+    .customer-dashboard-container { padding: 14px 14px calc(92px + env(safe-area-inset-bottom, 0px)); }
+    .page-shell { padding: 14px 14px calc(94px + env(safe-area-inset-bottom, 0px)); }
+    .dash-section { margin-bottom: 20px; }
+
+    .welcome-box { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 0; }
+    .welcome-title { font-size: 20px; }
+    .welcome-subtitle { font-size: 12.5px; }
+    .whatsapp-status-pill { padding: 6px 10px; font-size: 11px; white-space: nowrap; }
+
+    .subpage-wallet-banner { margin: 12px auto 0; padding: 0 14px; }
+    .swb-container { padding: 10px 14px; gap: 10px; flex-direction: row; align-items: center; }
+    .swb-icon { width: 32px; height: 32px; font-size: 15px; }
+    .swb-label { font-size: 10px; }
+    .swb-amount { font-size: 16px; }
+    .swb-amount span { font-size: 13px; }
+    .swb-fund-btn { padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+    .swb-link { padding: 7px 10px; font-size: 12px; }
+
+    .page-heading { flex-direction: column-reverse; gap: 6px; margin-bottom: 16px; }
+    .page-heading h1 { font-size: 21px; }
+    .page-heading p { font-size: 13px; }
+    .page-back { padding-top: 0; font-size: 12.5px; }
+
+    .wallet-card-main { padding: 20px 18px 18px; }
+    .wallet-figure { font-size: 32px; }
+    .wallet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn-wallet-primary, .btn-wallet-secondary { width: 100%; justify-content: center; padding: 11px 12px; font-size: 13px; }
+    .wallet-card-footer { padding: 12px 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+    .section-heading-text { font-size: 17px; }
+    .section-subheading-text { font-size: 12px; }
+
+    .services-action-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .service-action-tile {
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 14px 8px;
+      gap: 8px;
+      border-radius: 14px;
+    }
+    .service-tile-icon { width: 42px; height: 42px; border-radius: 12px; }
+    .service-tile-content strong { font-size: 12.5px; margin-bottom: 0; line-height: 1.2; }
+    .service-tile-content small { display: none; }
+    .service-tile-arrow { display: none; }
+
+    .saved-services-grid { grid-template-columns: 1fr; gap: 8px; }
+
+    .compact-referral-card { padding: 18px 16px; gap: 16px; }
+    .ref-metrics-inline { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .rmi-val { font-size: 16px; }
+    .ref-share-row { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; }
+    .btn-share-whatsapp { justify-content: center; }
+
+    .form-card { padding: 18px 14px; border-radius: 14px; }
+    form input, form select, form textarea { font-size: 16px; padding: 11px 12px; }
+    .provider-grid { gap: 8px; }
+    .provider-pill-card { padding: 10px 6px; font-size: 12px; }
+
+    .auth-wrap { flex-direction: column; justify-content: center; gap: 20px; padding: 20px 16px; }
+    .auth-brand-row { position: static; width: 100%; max-width: 400px; }
+    .auth-card { padding: 24px 18px; border-radius: 18px; }
+
+    #nav-notif-box {
+      position: fixed !important;
+      top: 64px !important;
+      left: 12px !important;
+      right: 12px !important;
+      width: auto !important;
+      max-width: none !important;
+    }
 
     .home-hero { grid-template-columns: 1fr; gap: 28px; padding: 40px 20px; }
     .home-hero h1 { font-size: 40px; }
@@ -2239,35 +2725,75 @@
     .home-footer { padding: 16px 20px; flex-direction: column; align-items: flex-start; }
   }
 
-  @media (max-width: 414px) {
-    .site-brand { font-size: 18px; }
+  @media (max-width: 640px) {
+    .table-responsive { overflow-x: visible; }
+    .modern-table thead { display: none; }
+    .modern-table, .modern-table tbody { display: block; width: 100%; }
+    .modern-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "service amount"
+        "ref status"
+        "ref action";
+      column-gap: 12px;
+      row-gap: 4px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-light);
+      align-items: center;
+    }
+    .modern-table tr:last-child { border-bottom: none; }
+    .modern-table td {
+      display: block;
+      padding: 0;
+      border: none;
+    }
+    .modern-table td:nth-child(1) { grid-area: service; }
+    .modern-table td:nth-child(2) { grid-area: ref; padding-left: 42px; }
+    .modern-table td:nth-child(3) { grid-area: amount; text-align: right; }
+    .modern-table td:nth-child(4) { grid-area: status; text-align: right; }
+    .modern-table td:nth-child(5) { display: none; }
+    .modern-table td:nth-child(6) { grid-area: action; text-align: right !important; margin-top: 2px; }
+    .tx-cell-ref code {
+      display: block;
+      font-size: 11px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 190px;
+    }
+    .tx-mobile-date { display: block; margin-top: 1px; }
+    .tx-filters { gap: 8px; }
+    .tx-search-box { min-width: 100%; }
+  }
+
+  @media (max-width: 480px) {
+    .welcome-box { flex-direction: column; align-items: flex-start; gap: 8px; }
     .nav-wallet-pill .pill-label { display: none; }
-    .wallet-figure { font-size: 30px; }
-    .wallet-actions { flex-direction: column; }
-    .btn-wallet-primary, .btn-wallet-secondary { width: 100%; justify-content: center; }
+    .swb-link { display: none; }
     .ref-copy-box { flex-direction: column; }
     .btn-copy-link { padding: 10px; }
-    .swb-container { flex-direction: column; align-items: flex-start; }
-    .swb-right { width: 100%; }
-    .swb-fund-btn, .swb-link { flex: 1; text-align: center; }
   }
 
   @media (max-width: 375px) {
-    .customer-dashboard-container { padding: 12px 12px 28px; }
-    .wallet-card-main { padding: 18px 16px; }
-    .wallet-figure { font-size: 26px; }
-    .service-tile-icon { width: 40px; height: 40px; font-size: 18px; }
-    .service-action-tile { gap: 12px; }
-    .service-tile-content strong { font-size: 14px; }
+    .site-brand { font-size: 17px; }
+    .customer-dashboard-container { padding: 12px 12px calc(92px + env(safe-area-inset-bottom, 0px)); }
+    .page-shell { padding: 12px 12px calc(94px + env(safe-area-inset-bottom, 0px)); }
+    .wallet-card-main { padding: 18px 15px 15px; }
+    .wallet-figure { font-size: 27px; }
+    .wallet-actions { grid-template-columns: 1fr; gap: 8px; }
+    .service-tile-icon { width: 38px; height: 38px; }
+    .service-tile-content strong { font-size: 12px; }
   }
 
-  @media (max-width: 320px) {
+  @media (max-width: 330px) {
     .site-nav-container { padding: 0 10px; }
     .site-brand { font-size: 16px; gap: 4px; }
     .site-brand-icon { width: 26px; height: 26px; font-size: 13px; }
     .nav-wallet-pill { padding: 4px 8px; }
     .pill-amount { font-size: 12px; }
-    .wallet-figure { font-size: 22px; }
+    .services-action-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .wallet-figure { font-size: 23px; }
     .currency-symbol { font-size: 18px; }
   }
 
@@ -2280,11 +2806,120 @@
   <div class="app">
     {% block content %}{% endblock %}
   </div>
+  <div class="waj-toast-container" id="waj-toast-container" aria-live="polite"></div>
+
+  <!-- Shared Purchase Confirmation Modal -->
+  <div class="confirm-modal-backdrop" id="waj-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="waj-confirm-title">
+    <div class="confirm-modal-box">
+      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+        <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #b45309; background: #fffbeb; padding: 4px 10px; border-radius: 999px; border: 1px solid #fde68a;">
+          <svg class="waj-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          Confirm Transaction
+        </span>
+        <button type="button" onclick="window.wajCloseConfirmModal()" aria-label="Close confirmation" style="background: #f4f4f5; border: none; width: 28px; height: 28px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #52525b;">
+          <svg class="waj-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <h3 class="confirm-modal-title" id="waj-confirm-title">Review Your Order</h3>
+      <p style="font-size: 13px; color: var(--slate);">Please verify the details below before your wallet is debited.</p>
+      <div class="confirm-summary-list" id="waj-confirm-summary"></div>
+      <div style="display: flex; gap: 10px;">
+        <button type="button" class="btn-secondary" style="flex: 1;" onclick="window.wajCloseConfirmModal()">Edit</button>
+        <button type="button" class="btn-primary" style="flex: 1.4;" id="waj-confirm-proceed-btn">Confirm &amp; Pay</button>
+      </div>
+    </div>
+  </div>
+
   <button class="install-button" type="button" data-install-app hidden>Install app</button>
   <script>
+    window.wajSvg = function(name, size) {
+      size = size || 16;
+      var paths = {
+        'check': '<polyline points="20 6 9 17 4 12"/>',
+        'check-circle': '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+        'alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+        'bell': '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+        'wallet': '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+        'zap': '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+        'gift': '<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/>',
+        'flame': '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+        'sparkles': '<path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>',
+        'eye': '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+        'eye-off': '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
+        'copy': '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        'wifi': '<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/>',
+        'x': '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+        'menu': '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>'
+      };
+      var inner = paths[name] || paths['bell'];
+      return '<svg class="waj-icon" width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+    };
+
+    window.wajToast = function(message, type) {
+      type = type || 'info';
+      var container = document.getElementById('waj-toast-container');
+      if (!container) return;
+      var toast = document.createElement('div');
+      toast.className = 'waj-toast ' + type;
+      var iconName = type === 'success' ? 'check-circle' : (type === 'error' ? 'alert' : 'bell');
+      var iconSpan = document.createElement('span');
+      iconSpan.className = 'waj-toast-icon';
+      iconSpan.innerHTML = window.wajSvg(iconName, 17);
+      var msgSpan = document.createElement('span');
+      msgSpan.style.flex = '1';
+      msgSpan.textContent = message;
+      var closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'waj-toast-close';
+      closeBtn.setAttribute('aria-label', 'Dismiss notification');
+      closeBtn.innerHTML = window.wajSvg('x', 15);
+      closeBtn.onclick = function() { toast.remove(); };
+      toast.appendChild(iconSpan);
+      toast.appendChild(msgSpan);
+      toast.appendChild(closeBtn);
+      container.appendChild(toast);
+      setTimeout(function() {
+        if (toast.parentNode) toast.remove();
+      }, type === 'error' ? 7500 : 4500);
+    };
+
+    window.wajOpenConfirmModal = function(title, rows, onConfirm) {
+      var modal = document.getElementById('waj-confirm-modal');
+      var titleEl = document.getElementById('waj-confirm-title');
+      var summaryEl = document.getElementById('waj-confirm-summary');
+      var proceedBtn = document.getElementById('waj-confirm-proceed-btn');
+      if (!modal || !summaryEl || !proceedBtn) {
+        if (typeof onConfirm === 'function') onConfirm();
+        return;
+      }
+      if (titleEl) titleEl.textContent = title || 'Review Your Order';
+      summaryEl.innerHTML = (rows || []).map(function(r) {
+        return '<div class="confirm-summary-row"><span>' + String(r.label || '') + '</span><strong>' + String(r.value || '') + '</strong></div>';
+      }).join('');
+      proceedBtn.onclick = function() {
+        window.wajCloseConfirmModal();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+      modal.style.display = 'flex';
+    };
+
+    window.wajCloseConfirmModal = function() {
+      var modal = document.getElementById('waj-confirm-modal');
+      if (modal) modal.style.display = 'none';
+    };
+
+    (function() {
+      var cm = document.getElementById('waj-confirm-modal');
+      if (cm) {
+        cm.addEventListener('click', function(e) {
+          if (e.target === this) window.wajCloseConfirmModal();
+        });
+      }
+    })();
+
     function wajShowFlashMessages() {
       var flashes = Array.from(document.querySelectorAll('.flash'));
-      if (!flashes.length || !window.Swal) return;
+      if (!flashes.length) return;
       var alerts = flashes.map(function(flash) {
         var icon = flash.classList.contains('success') ? 'success' :
           (flash.classList.contains('error') ? 'error' : 'info');
@@ -2294,19 +2929,9 @@
       document.querySelectorAll('.flash-wrap').forEach(function(wrap) {
         if (!wrap.querySelector('.flash')) wrap.remove();
       });
-      (async function() {
-        for (var alert of alerts) {
-          await Swal.fire({
-            icon: alert.icon,
-            title: alert.icon === 'success' ? 'Success' :
-              (alert.icon === 'error' ? 'Something went wrong' : 'Notice'),
-            text: alert.text,
-            confirmButtonText: 'Continue',
-            confirmButtonColor: '#FFC400',
-            color: '#090909'
-          });
-        }
-      })();
+      alerts.forEach(function(alert) {
+        window.wajToast(alert.text, alert.icon);
+      });
     }
     document.addEventListener('DOMContentLoaded', wajShowFlashMessages);
     document.addEventListener('waj:page-ready', wajShowFlashMessages);
@@ -2375,7 +3000,7 @@
 
       var pageCache = new Map();
       var inFlightFetches = new Map();
-      var CACHE_TTL_MS = 60000;
+      var CACHE_TTL_MS = 15000;
 
       function clearPageCache() {
         pageCache.clear();
@@ -2489,9 +3114,15 @@
           return;
         }
 
-        var cached = pageCache.get(target.href);
+        var cached = options.history !== false ? pageCache.get(target.href) : null;
+        if (cached) pageCache.delete(target.href);
         if (cached && (Date.now() - cached.time < CACHE_TTL_MS)) {
-          applyPageHtml(cached.html, cached.finalUrl || target.href, options);
+          pendingNavigation = true;
+          try {
+            await applyPageHtml(cached.html, cached.finalUrl || target.href, options);
+          } finally {
+            pendingNavigation = false;
+          }
           return;
         }
 
@@ -2499,7 +3130,8 @@
         document.documentElement.classList.add('waj-nav-loading');
         try {
           var result = await fetchPageHtml(target.href);
-          applyPageHtml(result.html, result.finalUrl || target.href, options);
+          pageCache.delete(target.href);
+          await applyPageHtml(result.html, result.finalUrl || target.href, options);
         } catch (error) {
           console.warn('WAJ client navigation fallback:', error);
           window.location.assign(target.href);

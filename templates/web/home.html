@@ -1,4 +1,5 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
 {% block title %}WAJ VTU — Affordable Data, Airtime & Digital Services{% endblock %}
 {% block body_class %}landing{% endblock %}
 
@@ -1421,14 +1422,39 @@
     .lp-nav-links { display: none; }
     .lp-mobile-menu-btn { display: flex; }
     .lp-benefits-grid { grid-template-columns: 1fr; }
-    .lp-steps-grid { grid-template-columns: repeat(2, 1fr); }
+    .lp-steps-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; }
     .lp-deals-grid { grid-template-columns: 1fr; }
-    .lp-hero-section { padding: 48px 0 60px 0; }
-    .lp-daily-deal-banner { flex-direction: column; align-items: flex-start; }
-    .lp-footer-grid { grid-template-columns: 1fr; }
+    .lp-hero-section { padding: 40px 0 52px 0; }
+    .lp-about-section,
+    .lp-services-section,
+    .lp-why-section,
+    .lp-how-section,
+    .lp-deals-section,
+    .lp-wallet-section,
+    .lp-referral-section,
+    .lp-preview-section,
+    .lp-trust-section,
+    .lp-support-section,
+    .lp-faq-section,
+    .lp-cta-section { padding: 56px 0; }
+    .lp-footer { padding: 52px 0 28px 0; }
+    .lp-header-center { margin-bottom: 36px; }
+    .lp-daily-deal-banner { flex-direction: column; align-items: flex-start; padding: 22px 18px; }
+    .lp-daily-deal-banner > div:last-child { text-align: left !important; width: 100%; }
+    .lp-referral-banner { padding: 26px 18px; gap: 24px; }
+    .lp-support-card { padding: 26px 18px; gap: 24px; }
+    .lp-dashboard-frame { padding: 18px 14px; }
+    .lp-frame-header { flex-wrap: wrap; gap: 10px; }
+    .lp-frame-tabs { flex-wrap: wrap; gap: 6px; }
+    .lp-faq-summary { padding: 16px; font-size: 14.5px; }
+    .lp-faq-answer { padding: 12px 16px 16px; }
+    .lp-footer-grid { grid-template-columns: 1fr; gap: 28px; margin-bottom: 36px; }
   }
 
   @media (max-width: 480px) {
+    .lp-nav-login { display: none; }
+    .lp-nav-signup { padding: 8px 12px; font-size: 12px; }
+    .lp-nav-actions { gap: 8px; }
     .lp-steps-grid { grid-template-columns: 1fr; }
     .lp-hero-actions { flex-direction: column; width: 100%; }
     .lp-hero-actions a { width: 100%; }
@@ -1436,6 +1462,10 @@
     .lp-cta-actions { flex-direction: column; width: 100%; }
     .lp-cta-actions a { width: 100%; }
     .lp-container { padding: 0 16px; }
+    .lp-ref-reward-amount { font-size: 36px; }
+    .lp-whatsapp-num { font-size: 20px; }
+    .lp-whatsapp-box { padding: 22px 16px; }
+    .lp-referral-card { padding: 22px 16px; }
   }
 
   @media (max-width: 320px) {
@@ -1480,7 +1510,7 @@
           <a href="{{ url_for('auth.signup') }}" class="lp-nav-signup">Create Account ↗</a>
         {% endif %}
         <button class="lp-mobile-menu-btn" id="mobile-toggle" aria-label="Toggle navigation menu" aria-expanded="false">
-          ☰
+          {{ icon('menu', 20) }}
         </button>
       </div>
     </div>
@@ -1532,10 +1562,10 @@
               <a href="#services" class="lp-btn-secondary">Explore Services <span aria-hidden="true">↓</span></a>
             </div>
             <div class="lp-hero-trust-chips">
-              <div class="lp-trust-chip"><span class="lp-trust-chip-icon">⚡</span> Fast Transactions</div>
-              <div class="lp-trust-chip"><span class="lp-trust-chip-icon">🔒</span> Secure Payments</div>
-              <div class="lp-trust-chip"><span class="lp-trust-chip-icon">📱</span> Multiple Services</div>
-              <div class="lp-trust-chip"><span class="lp-trust-chip-icon">👍</span> Easy to Use</div>
+              <div class="lp-trust-chip"><span class="lp-trust-chip-icon" style="display:inline-flex;">{{ icon('zap', 15) }}</span> Fast Transactions</div>
+              <div class="lp-trust-chip"><span class="lp-trust-chip-icon" style="display:inline-flex;">{{ icon('lock', 15) }}</span> Secure Payments</div>
+              <div class="lp-trust-chip"><span class="lp-trust-chip-icon" style="display:inline-flex;">{{ icon('phone', 15) }}</span> Multiple Services</div>
+              <div class="lp-trust-chip"><span class="lp-trust-chip-icon" style="display:inline-flex;">{{ icon('thumbs-up', 15) }}</span> Easy to Use</div>
             </div>
           </div>
 
@@ -1568,11 +1598,11 @@
 
               <!-- Quick Service Grid -->
               <div class="lp-mockup-services">
-                <div class="lp-mockup-service-btn"><span>📶</span>Data</div>
-                <div class="lp-mockup-service-btn"><span>📱</span>Airtime</div>
-                <div class="lp-mockup-service-btn"><span>📺</span>Cable TV</div>
-                <div class="lp-mockup-service-btn"><span>⚡</span>Power</div>
-                <div class="lp-mockup-service-btn"><span>🎓</span>Exams</div>
+                <div class="lp-mockup-service-btn"><span style="display:inline-flex; color:var(--lp-yellow);">{{ icon('wifi', 18) }}</span>Data</div>
+                <div class="lp-mockup-service-btn"><span style="display:inline-flex; color:var(--lp-yellow);">{{ icon('phone', 18) }}</span>Airtime</div>
+                <div class="lp-mockup-service-btn"><span style="display:inline-flex; color:var(--lp-yellow);">{{ icon('tv', 18) }}</span>Cable TV</div>
+                <div class="lp-mockup-service-btn"><span style="display:inline-flex; color:var(--lp-yellow);">{{ icon('zap', 18) }}</span>Power</div>
+                <div class="lp-mockup-service-btn"><span style="display:inline-flex; color:var(--lp-yellow);">{{ icon('graduation', 18) }}</span>Exams</div>
               </div>
 
               <!-- Live Transaction Feed -->
@@ -1586,21 +1616,21 @@
                     <strong>MTN 1GB Data Share</strong>
                     <div style="color: var(--lp-text-muted); font-size: 10px;">0803 •••• 910 • ₦410.00</div>
                   </div>
-                  <span class="lp-feed-status">✓ Delivered</span>
+                  <span class="lp-feed-status">{{ icon('check', 12) }} Delivered</span>
                 </div>
                 <div class="lp-feed-item">
                   <div>
                     <strong>Airtel ₦1,000 Airtime</strong>
                     <div style="color: var(--lp-text-muted); font-size: 10px;">0902 •••• 124 • ₦1,000.00</div>
                   </div>
-                  <span class="lp-feed-status">✓ Delivered</span>
+                  <span class="lp-feed-status">{{ icon('check', 12) }} Delivered</span>
                 </div>
                 <div class="lp-feed-item">
                   <div>
                     <strong>DSTV Compact Renewal</strong>
                     <div style="color: var(--lp-text-muted); font-size: 10px;">Smartcard 702 •••• 11 • Success</div>
                   </div>
-                  <span class="lp-feed-status">✓ Delivered</span>
+                  <span class="lp-feed-status">{{ icon('check', 12) }} Delivered</span>
                 </div>
               </div>
             </div>
@@ -1630,21 +1660,21 @@
 
         <div class="lp-about-grid">
           <div class="lp-about-card">
-            <div class="lp-about-icon">💼</div>
+            <div class="lp-about-icon">{{ icon('wallet', 22) }}</div>
             <h3>Unified Account System</h3>
             <p>
               Consolidate your routine household and business utility payments with a single login and a shared, synchronized wallet balance.
             </p>
           </div>
           <div class="lp-about-card">
-            <div class="lp-about-icon">⚡</div>
+            <div class="lp-about-icon">{{ icon('zap', 22) }}</div>
             <h3>Direct Telecom &amp; DISCO Links</h3>
             <p>
               Direct automation connects to Nigerian telecom networks and electricity distribution companies for rapid token generation and delivery.
             </p>
           </div>
           <div class="lp-about-card">
-            <div class="lp-about-icon">💬</div>
+            <div class="lp-about-icon">{{ icon('message', 22) }}</div>
             <h3>Dual Web &amp; WhatsApp Access</h3>
             <p>
               Transact effortlessly on our clean web portal or chat with our 24/7 automated WhatsApp AI assistant using simple everyday language.
@@ -1674,7 +1704,7 @@
           <!-- Data -->
           <div class="lp-service-card">
             <div>
-              <div class="lp-service-icon-wrap" style="background: #e0f2fe; color: #0284c7;">📶</div>
+              <div class="lp-service-icon-wrap" style="background: #e0f2fe; color: #0284c7;">{{ icon('wifi', 24) }}</div>
               <h3>Data Bundles</h3>
               <p>Stay connected with affordable data plans across supported networks including MTN, Airtel, Glo, and 9mobile.</p>
             </div>
@@ -1684,7 +1714,7 @@
           <!-- Airtime -->
           <div class="lp-service-card">
             <div>
-              <div class="lp-service-icon-wrap" style="background: #fef3c7; color: #d97706;">📱</div>
+              <div class="lp-service-icon-wrap" style="background: #fef3c7; color: #d97706;">{{ icon('phone', 24) }}</div>
               <h3>Airtime Recharge</h3>
               <p>Recharge your line quickly and conveniently across all major Nigerian telecommunication networks.</p>
             </div>
@@ -1694,7 +1724,7 @@
           <!-- Cable TV -->
           <div class="lp-service-card">
             <div>
-              <div class="lp-service-icon-wrap" style="background: #f0fdf4; color: #16a34a;">📺</div>
+              <div class="lp-service-icon-wrap" style="background: #f0fdf4; color: #16a34a;">{{ icon('tv', 24) }}</div>
               <h3>Cable TV</h3>
               <p>Renew your supported cable subscription with ease. Fast verification for DSTV, GOtv, and StarTimes decoders.</p>
             </div>
@@ -1704,7 +1734,7 @@
           <!-- Electricity -->
           <div class="lp-service-card">
             <div>
-              <div class="lp-service-icon-wrap" style="background: #fff7ed; color: #ea580c;">⚡</div>
+              <div class="lp-service-icon-wrap" style="background: #fff7ed; color: #ea580c;">{{ icon('zap', 24) }}</div>
               <h3>Electricity Bills</h3>
               <p>Pay your electricity bill without unnecessary hassle. Instant token generation for prepaid and postpaid meters.</p>
             </div>
@@ -1714,7 +1744,7 @@
           <!-- Education -->
           <div class="lp-service-card">
             <div>
-              <div class="lp-service-icon-wrap" style="background: #f5f3ff; color: #7c3aed;">🎓</div>
+              <div class="lp-service-icon-wrap" style="background: #f5f3ff; color: #7c3aed;">{{ icon('graduation', 24) }}</div>
               <h3>Exam PINs</h3>
               <p>Purchase WAEC, NECO, and NABTEB exam registration and result checker PINs instantly with zero delay.</p>
             </div>
@@ -1846,7 +1876,7 @@
         {% if active_deal %}
           <div class="lp-daily-deal-banner">
             <div>
-              <span class="lp-deal-tag">🔥 Deal of the Day</span>
+              <span class="lp-deal-tag" style="display:inline-flex; align-items:center; gap:5px;">{{ icon('flame', 13) }} Deal of the Day</span>
               <h3 style="font-family:'Space Grotesk',sans-serif; font-size:24px; font-weight:700; color:#fff; margin-bottom:6px;">
                 {{ active_deal.network }} {{ active_deal.data_size }} ({{ active_deal.validity }})
               </h3>
@@ -1918,28 +1948,28 @@
 
           <div class="lp-wallet-flow">
             <div class="lp-flow-item">
-              <div class="lp-flow-icon">💰</div>
+              <div class="lp-flow-icon" style="color:var(--lp-yellow);">{{ icon('coins', 20) }}</div>
               <div class="lp-flow-content">
                 <h4>Wallet Balance</h4>
                 <p>Maintain a secure Naira balance credited automatically via automated Paystack checkout.</p>
               </div>
             </div>
             <div class="lp-flow-item">
-              <div class="lp-flow-icon">💳</div>
+              <div class="lp-flow-icon" style="color:var(--lp-yellow);">{{ icon('card', 20) }}</div>
               <div class="lp-flow-content">
                 <h4>Fund Wallet</h4>
                 <p>Deposit funds seamlessly using your debit card or dedicated bank transfer channels.</p>
               </div>
             </div>
             <div class="lp-flow-item">
-              <div class="lp-flow-icon">🛒</div>
+              <div class="lp-flow-icon" style="color:var(--lp-yellow);">{{ icon('cart', 20) }}</div>
               <div class="lp-flow-content">
                 <h4>Purchase Services</h4>
                 <p>Spend directly from your balance on airtime, data, TV, power tokens, and exam PINs.</p>
               </div>
             </div>
             <div class="lp-flow-item">
-              <div class="lp-flow-icon">📋</div>
+              <div class="lp-flow-icon" style="color:var(--lp-yellow);">{{ icon('clipboard', 20) }}</div>
               <div class="lp-flow-content">
                 <h4>Transaction History</h4>
                 <p>Review comprehensive debit logs, real-time status confirmations, and receipt downloads.</p>
@@ -1998,8 +2028,8 @@
             <div style="font-size: 13px; color: var(--lp-text-muted); margin-bottom: 20px;">
               Credited directly to your wallet on every eligible customer's first purchase of ₦{{ "%.2f"|format(referral_min_tx) }}+.
             </div>
-            <div class="lp-footer-status" style="display:inline-flex;">
-              ✓ Automated &amp; Instant Credit
+            <div class="lp-footer-status" style="display:inline-flex; align-items:center; gap:6px;">
+              {{ icon('check', 13) }} Automated &amp; Instant Credit
             </div>
           </div>
         </div>
@@ -2050,11 +2080,11 @@
             <div style="background:#000000; padding:20px; border-radius:12px; border:1px solid #1f1f24;">
               <div style="font-size:11px; color:var(--lp-text-muted); text-transform:uppercase;">Quick Services</div>
               <div style="display:flex; gap:8px; margin-top:12px; flex-wrap:wrap;">
-                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px;">📶 Data</span>
-                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px;">📱 Airtime</span>
-                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px;">📺 Cable TV</span>
-                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px;">⚡ Electricity</span>
-                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px;">🎓 Exam PINs</span>
+                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px; display:inline-flex; align-items:center; gap:5px;">{{ icon('wifi', 13) }} Data</span>
+                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px; display:inline-flex; align-items:center; gap:5px;">{{ icon('phone', 13) }} Airtime</span>
+                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px; display:inline-flex; align-items:center; gap:5px;">{{ icon('tv', 13) }} Cable TV</span>
+                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px; display:inline-flex; align-items:center; gap:5px;">{{ icon('zap', 13) }} Electricity</span>
+                <span style="padding:6px 10px; border-radius:6px; background:#18181b; font-size:12px; display:inline-flex; align-items:center; gap:5px;">{{ icon('graduation', 13) }} Exam PINs</span>
               </div>
             </div>
 
@@ -2086,27 +2116,27 @@
 
         <div class="lp-trust-grid">
           <div class="lp-trust-card">
-            <div class="lp-trust-icon">🔐</div>
+            <div class="lp-trust-icon" style="color:var(--lp-yellow);">{{ icon('lock', 22) }}</div>
             <h3>Account-Based Security</h3>
             <p>Every transaction is authenticated and tied directly to your registered account with session validation.</p>
           </div>
           <div class="lp-trust-card">
-            <div class="lp-trust-icon">📑</div>
+            <div class="lp-trust-icon" style="color:var(--lp-yellow);">{{ icon('file-text', 22) }}</div>
             <h3>Transparent History</h3>
             <p>Full auditability with unique reference codes, timestamps, and provider feedback for every transaction.</p>
           </div>
           <div class="lp-trust-card">
-            <div class="lp-trust-icon">🛡️</div>
+            <div class="lp-trust-icon" style="color:var(--lp-yellow);">{{ icon('shield-check', 22) }}</div>
             <h3>Secure Payments</h3>
             <p>Direct integration with Paystack infrastructure, ensuring PCI-DSS compliant payment processing.</p>
           </div>
           <div class="lp-trust-card">
-            <div class="lp-trust-icon">💬</div>
+            <div class="lp-trust-icon" style="color:var(--lp-yellow);">{{ icon('message', 22) }}</div>
             <h3>Dedicated Support</h3>
             <p>Clear escalation channels via WhatsApp (08102314725), email receipts, and monitored support queues.</p>
           </div>
           <div class="lp-trust-card">
-            <div class="lp-trust-icon">⚖️</div>
+            <div class="lp-trust-icon" style="color:var(--lp-yellow);">{{ icon('scale', 22) }}</div>
             <h3>Clear Statuses</h3>
             <p>Unambiguous transaction statuses (Successful, Pending, Failed) with automated refund handling.</p>
           </div>
@@ -2132,13 +2162,13 @@
 
             <div class="lp-support-pills">
               <div class="lp-support-pill">
-                <span>✓</span> Check transaction status directly in your account history with live reference IDs.
+                <span style="display:inline-flex; color:#10b981;">{{ icon('check', 15) }}</span> Check transaction status directly in your account history with live reference IDs.
               </div>
               <div class="lp-support-pill">
-                <span>✓</span> Review debit and credit wallet logs to confirm any automatic reversal.
+                <span style="display:inline-flex; color:#10b981;">{{ icon('check', 15) }}</span> Review debit and credit wallet logs to confirm any automatic reversal.
               </div>
               <div class="lp-support-pill">
-                <span>✓</span> Contact our support team directly on WhatsApp for human or automated assistance.
+                <span style="display:inline-flex; color:#10b981;">{{ icon('check', 15) }}</span> Contact our support team directly on WhatsApp for human or automated assistance.
               </div>
             </div>
 
@@ -2153,7 +2183,7 @@
           </div>
 
           <div class="lp-whatsapp-box">
-            <div style="font-size: 36px; margin-bottom: 8px;">📱</div>
+            <div style="margin-bottom: 10px; color: #25D366; display: inline-flex; justify-content: center;">{{ icon('phone', 34) }}</div>
             <div style="font-size: 12px; font-weight: 800; color: #a1a1aa; text-transform: uppercase;">OFFICIAL WHATSAPP SUPPORT</div>
             <div class="lp-whatsapp-num">{{ support_phone }}</div>
             <p style="color: var(--lp-text-muted); font-size: 13px; line-height: 1.5; margin-bottom: 20px;">
@@ -2434,7 +2464,7 @@
   <div class="lp-modal-content">
     <div class="lp-modal-header">
       <h3 id="terms-title" style="font-family:'Space Grotesk',sans-serif; font-size:18px;">Terms &amp; Conditions</h3>
-      <button onclick="closeModal('terms-modal')" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer;" aria-label="Close modal">✕</button>
+      <button onclick="closeModal('terms-modal')" style="background:none; border:none; color:#fff; cursor:pointer; display:inline-flex; align-items:center;" aria-label="Close modal">{{ icon('x', 18) }}</button>
     </div>
     <div style="font-size:13px; color:var(--lp-text-muted); line-height:1.7;">
       <p style="margin-bottom:12px;"><strong>1. Acceptance of Terms:</strong> By creating an account or using WAJ VTU services, you agree to comply with our operating guidelines and service terms.</p>
@@ -2450,7 +2480,7 @@
   <div class="lp-modal-content">
     <div class="lp-modal-header">
       <h3 id="privacy-title" style="font-family:'Space Grotesk',sans-serif; font-size:18px;">Privacy Policy</h3>
-      <button onclick="closeModal('privacy-modal')" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer;" aria-label="Close modal">✕</button>
+      <button onclick="closeModal('privacy-modal')" style="background:none; border:none; color:#fff; cursor:pointer; display:inline-flex; align-items:center;" aria-label="Close modal">{{ icon('x', 18) }}</button>
     </div>
     <div style="font-size:13px; color:var(--lp-text-muted); line-height:1.7;">
       <p style="margin-bottom:12px;"><strong>1. Data Collection:</strong> We collect your name, phone number, and email address to create your account and communicate transaction receipts.</p>
@@ -2462,49 +2492,55 @@
 </div>
 
 <script>
-  // Mobile drawer toggle
-  const mobileToggle = document.getElementById("mobile-toggle");
-  const mobileDrawer = document.getElementById("mobile-drawer");
+  (function() {
+    var mobileToggle = document.getElementById("mobile-toggle");
+    var mobileDrawer = document.getElementById("mobile-drawer");
 
-  if (mobileToggle && mobileDrawer) {
-    mobileToggle.addEventListener("click", function() {
-      const isOpen = mobileDrawer.classList.toggle("is-open");
-      mobileToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
-      mobileToggle.textContent = isOpen ? "✕" : "☰";
-    });
-  }
+    if (mobileToggle && mobileDrawer) {
+      mobileToggle.addEventListener("click", function() {
+        var isOpen = mobileDrawer.classList.toggle("is-open");
+        mobileToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        if (typeof window.wajSvg === "function") {
+          mobileToggle.innerHTML = window.wajSvg(isOpen ? "x" : "menu", 20);
+        }
+      });
+    }
 
-  function closeDrawer() {
-    if (mobileDrawer) {
-      mobileDrawer.classList.remove("is-open");
-      if (mobileToggle) {
-        mobileToggle.setAttribute("aria-expanded", "false");
-        mobileToggle.textContent = "☰";
+    window.closeDrawer = function() {
+      if (mobileDrawer) {
+        mobileDrawer.classList.remove("is-open");
+        if (mobileToggle) {
+          mobileToggle.setAttribute("aria-expanded", "false");
+          if (typeof window.wajSvg === "function") {
+            mobileToggle.innerHTML = window.wajSvg("menu", 20);
+          }
+        }
       }
+    };
+
+    window.openModal = function(id) {
+      var modal = document.getElementById(id);
+      if (modal) modal.classList.add("is-active");
+    };
+
+    window.closeModal = function(id) {
+      var modal = document.getElementById(id);
+      if (modal) modal.classList.remove("is-active");
+    };
+
+    if (!window.__wajLpModalBound) {
+      window.__wajLpModalBound = true;
+      window.addEventListener("click", function(e) {
+        if (e.target && e.target.classList && e.target.classList.contains("lp-modal")) {
+          e.target.classList.remove("is-active");
+        }
+      });
     }
-  }
 
-  // Modals
-  function openModal(id) {
-    const modal = document.getElementById(id);
-    if (modal) modal.classList.add("is-active");
-  }
-
-  function closeModal(id) {
-    const modal = document.getElementById(id);
-    if (modal) modal.classList.remove("is-active");
-  }
-
-  window.addEventListener("click", function(e) {
-    if (e.target.classList.contains("lp-modal")) {
-      e.target.classList.remove("is-active");
+    var yearEl = document.getElementById("lp-copyright-year");
+    if (yearEl) {
+      yearEl.textContent = new Date().getFullYear();
     }
-  });
-
-  // Copyright Year
-  const yearEl = document.getElementById("lp-copyright-year");
-  if (yearEl) {
-    yearEl.textContent = new Date().getFullYear();
-  }
+  })();
 </script>
 {% endblock %}

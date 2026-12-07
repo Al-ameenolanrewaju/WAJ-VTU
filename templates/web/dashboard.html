@@ -1,188 +1,34 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
 {% block title %}Dashboard | WAJ VTU{% endblock %}
 {% block body_class %}dashboard-page{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
-
-<!-- INTERACTIVE FINTECH RECEIPT MODAL -->
-<div class="receipt-backdrop" id="interactive-receipt-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
-  <div class="receipt-modal" style="border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.35); padding: 28px 24px;">
-    <div style="text-align: center; margin-bottom: 16px;">
-      <div style="width: 58px; height: 58px; border-radius: 50%; background: #dcfce7; color: #16a34a; font-size: 28px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(22, 163, 74, 0.25);">
-        ✓
-      </div>
-      <div style="color: #16a34a; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;">Transaction Successful</div>
-      <h2 id="receipt-modal-title" style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; color: #09090b; margin-top: 4px;">Transaction Receipt</h2>
-    </div>
-
-    <div class="receipt-amount" style="background: #fafaf9; border: 1.5px solid #e4e4e7; border-radius: 12px; padding: 14px; text-align: center; margin-bottom: 16px;">
-      <small style="color: #71717a; font-size: 11px; font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 2px;">Amount Paid</small>
-      <strong id="rcpt-amount" style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; color: #09090b;">₦0.00</strong>
-    </div>
-
-    <div style="border-top: 1px solid #f4f4f5; border-bottom: 1px solid #f4f4f5; padding: 6px 0; margin-bottom: 16px; font-size: 13px;">
-      <div class="receipt-row" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e4e4e7;">
-        <span style="color: #71717a;">Service</span>
-        <strong id="rcpt-service" style="color: #09090b;">VTU Service</strong>
-      </div>
-      <div class="receipt-row" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e4e4e7;">
-        <span style="color: #71717a;">Reference</span>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <code id="rcpt-ref" style="font-family: monospace; font-size: 12px; background: #f4f4f5; padding: 2px 6px; border-radius: 4px;">REF-12345</code>
-          <button type="button" onclick="copyReceiptRef()" style="background: none; border: none; cursor: pointer; font-size: 12px;" title="Copy reference">📋</button>
-        </div>
-      </div>
-      <div class="receipt-row" id="rcpt-recipient-row" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e4e4e7;">
-        <span style="color: #71717a;">Recipient</span>
-        <strong id="rcpt-recipient" style="color: #09090b;">—</strong>
-      </div>
-      <div class="receipt-row" style="display: flex; justify-content: space-between; padding: 8px 0;">
-        <span style="color: #71717a;">Date & Time</span>
-        <span id="rcpt-date" style="color: #52525b; font-weight: 600;">Today</span>
-      </div>
-    </div>
-
-    <!-- Extra: Token or PIN -->
-    <div id="rcpt-extra-box" style="display: none; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 12px; margin-bottom: 16px; text-align: center;">
-      <span style="font-size: 11px; font-weight: 700; color: #047857; text-transform: uppercase;" id="rcpt-extra-label">Electricity Token</span>
-      <div id="rcpt-extra-val" style="font-family: monospace; font-size: 18px; font-weight: 800; color: #065f46; letter-spacing: 1px; margin-top: 4px;"></div>
-    </div>
-
-    <!-- Actions -->
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <button type="button" id="rcpt-whatsapp-btn" onclick="shareReceiptToWhatsApp()" style="background: #25d366; color: #ffffff; font-weight: 800; border: none; padding: 12px; border-radius: 10px; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 2px 8px rgba(37,211,102,0.3);">
-        <span>💬</span> Share Receipt to WhatsApp
-      </button>
-      <div style="display: flex; gap: 8px;">
-        <button type="button" id="rcpt-share-btn" onclick="shareReceiptNative()" style="flex: 1; background: #09090b; color: #ffffff; font-weight: 700; border: none; padding: 10px; border-radius: 8px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-          <span>📱</span> Share
-        </button>
-        <a id="rcpt-download-btn" href="#" target="_blank" style="flex: 1; background: #f4f4f5; color: #09090b; font-weight: 700; text-decoration: none; padding: 10px; border-radius: 8px; font-size: 12px; text-align: center; border: 1px solid #e4e4e7; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-          <span>📥</span> PNG Image
-        </a>
-        <button type="button" onclick="window.print()" style="background: #f4f4f5; color: #09090b; font-weight: 700; border: 1px solid #e4e4e7; padding: 10px 14px; border-radius: 8px; font-size: 12px; cursor: pointer;" title="Print">
-          🖨️
-        </button>
-      </div>
-      <button type="button" onclick="closeInteractiveReceipt()" style="background: transparent; border: none; color: #71717a; font-weight: 600; padding: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-        Close
-      </button>
-    </div>
-  </div>
-</div>
+{% include "web/_receipt_modal.html" %}
 
 <script>
-  let currentReceiptData = {};
-
-  function openInteractiveReceipt(evt, data) {
-    if (evt) evt.preventDefault();
-    currentReceiptData = data || {};
-
-    document.getElementById('rcpt-amount').textContent = '₦' + (data.amount || '0.00');
-    document.getElementById('rcpt-service').textContent = data.service || 'Service Purchase';
-    document.getElementById('rcpt-ref').textContent = data.reference || '—';
-    document.getElementById('rcpt-date').textContent = data.date || 'Today';
-
-    const rRow = document.getElementById('rcpt-recipient-row');
-    const rVal = document.getElementById('rcpt-recipient');
-    if (data.recipient) {
-      rRow.style.display = 'flex';
-      rVal.textContent = data.recipient;
-    } else {
-      rRow.style.display = 'none';
-    }
-
-    const exBox = document.getElementById('rcpt-extra-box');
-    const exLabel = document.getElementById('rcpt-extra-label');
-    const exVal = document.getElementById('rcpt-extra-val');
-    if (data.token) {
-      exBox.style.display = 'block';
-      exLabel.textContent = 'Electricity Token';
-      exVal.textContent = data.token;
-    } else if (data.pins) {
-      exBox.style.display = 'block';
-      exLabel.textContent = 'Exam PIN(s)';
-      exVal.textContent = Array.isArray(data.pins) ? data.pins.join(', ') : data.pins;
-    } else {
-      exBox.style.display = 'none';
-    }
-
-    const dlBtn = document.getElementById('rcpt-download-btn');
-    if (dlBtn && data.pngUrl) {
-      dlBtn.href = data.pngUrl;
-    }
-
-    const modal = document.getElementById('interactive-receipt-modal');
-    if (modal) modal.style.display = 'flex';
-    if (navigator.vibrate) navigator.vibrate(15);
-  }
-
-  function closeInteractiveReceipt() {
-    const modal = document.getElementById('interactive-receipt-modal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  document.getElementById('interactive-receipt-modal')?.addEventListener('click', function(e) {
-    if (e.target === this) closeInteractiveReceipt();
-  });
-
-  function copyReceiptRef() {
-    if (!currentReceiptData.reference) return;
-    navigator.clipboard.writeText(currentReceiptData.reference).then(() => {
-      alert('Reference copied: ' + currentReceiptData.reference);
-    });
-  }
-
-  function buildReceiptShareText() {
-    let t = `🧾 *WAJ VTU Transaction Receipt*\n`;
-    t += `• Service: ${currentReceiptData.service || 'VTU Recharge'}\n`;
-    t += `• Amount: ₦${currentReceiptData.amount || '0.00'}\n`;
-    t += `• Reference: ${currentReceiptData.reference || ''}\n`;
-    if (currentReceiptData.recipient) t += `• Recipient: ${currentReceiptData.recipient}\n`;
-    if (currentReceiptData.date) t += `• Date: ${currentReceiptData.date}\n`;
-    if (currentReceiptData.token) t += `• Token: ${currentReceiptData.token}\n`;
-    if (currentReceiptData.pins) t += `• PIN: ${Array.isArray(currentReceiptData.pins) ? currentReceiptData.pins.join(', ') : currentReceiptData.pins}\n`;
-    t += `• Status: SUCCESSFUL ✅\n\n`;
-    t += `Order instant data & airtime 24/7 on WAJ VTU: https://wajvtu.com.ng`;
-    return t;
-  }
-
-  function shareReceiptToWhatsApp() {
-    const text = buildReceiptShareText();
-    window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank');
-  }
-
-  async function shareReceiptNative() {
-    const text = buildReceiptShareText();
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'WAJ VTU Receipt',
-          text: text,
-        });
-      } catch (err) {}
-    } else {
-      shareReceiptToWhatsApp();
-    }
-  }
-
   {% if purchase_receipt %}
-  function showPendingPurchaseReceipt() {
-    openInteractiveReceipt(null, {
-      service: '{{ purchase_receipt.service }}',
-      reference: '{{ purchase_receipt.reference }}',
-      amount: '{{ "{:,.2f}".format(purchase_receipt.amount|float) }}',
-      recipient: '{{ purchase_receipt.recipient or "" }}',
-      token: '{{ purchase_receipt.token or "" }}',
-      pins: {{ purchase_receipt.pins|tojson if purchase_receipt.pins else 'null' }},
-      date: 'Just now',
-      pngUrl: '{{ url_for('web.receipt_image', reference=purchase_receipt.reference) }}'
-    });
-    setTimeout(function() {
-      if (typeof playSuccessChime === 'function') playSuccessChime();
-    }, 400);
-  }
-  window.addEventListener('load', showPendingPurchaseReceipt, { once: true });
+  (function() {
+    function showPendingPurchaseReceipt() {
+      if (typeof window.openInteractiveReceipt === 'function') {
+        window.openInteractiveReceipt(null, {
+          service: '{{ purchase_receipt.service }}',
+          reference: '{{ purchase_receipt.reference }}',
+          amount: '{{ "{:,.2f}".format(purchase_receipt.amount|float) }}',
+          recipient: '{{ purchase_receipt.recipient or "" }}',
+          token: '{{ purchase_receipt.token or "" }}',
+          pins: {{ purchase_receipt.pins|tojson if purchase_receipt.pins else 'null' }},
+          date: 'Just now',
+          pngUrl: '{{ url_for('web.receipt_image', reference=purchase_receipt.reference) }}'
+        });
+      }
+      setTimeout(function() {
+        if (typeof window.playSuccessChime === 'function') window.playSuccessChime();
+      }, 400);
+    }
+    if (document.readyState === 'complete') showPendingPurchaseReceipt();
+    else window.addEventListener('load', showPendingPurchaseReceipt, { once: true });
+  })();
   {% endif %}
 </script>
 
@@ -211,20 +57,20 @@
         </span>
         {% else %}
         <a href="{{ whatsapp_link_url or 'https://wa.me/2348102314725?text=LINK%20WAJ%20VTU' }}" target="_blank" rel="noopener" class="whatsapp-status-pill link-cta">
-          <span>📱</span> Connect WhatsApp Bot
+          {{ icon('message', 14) }}
+          <span>Connect WhatsApp Bot</span>
         </a>
         {% endif %}
       </div>
     </div>
   </section>
 
-
   <!-- SECTION 1.5: PUSH NOTIFICATION OPT-IN BANNER (NON-SUBSCRIBERS) -->
-  <div id="dash-push-alert-banner" style="display: none; background: linear-gradient(135deg, #18181b 0%, #09090b 100%); border: 1px solid #27272a; border-radius: 16px; padding: 18px 22px; margin-bottom: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px;">
-      <div style="display: flex; align-items: center; gap: 14px; flex: 1; min-width: 260px;">
-        <div style="width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 196, 0, 0.15); display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0;">
-          🔔
+  <div id="dash-push-alert-banner" style="display: none; background: linear-gradient(135deg, #18181b 0%, #09090b 100%); border: 1px solid #27272a; border-radius: 16px; padding: 16px 18px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.15);">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px;">
+      <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;">
+        <div style="width: 44px; height: 44px; border-radius: 12px; background: rgba(255, 196, 0, 0.15); color: #FFDD00; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+          {{ icon('bell', 21) }}
         </div>
         <div>
           <h4 style="font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 700; color: #ffffff; margin-bottom: 3px;">
@@ -236,27 +82,33 @@
         </div>
       </div>
       <div style="display: flex; align-items: center; gap: 10px;">
-        <button type="button" id="dash-push-optin-btn" onclick="activatePushFromDashboard()" style="background: #FFDD00; color: #09090b; font-weight: 700; border: none; padding: 10px 20px; border-radius: 8px; font-size: 13px; cursor: pointer; transition: transform 0.15s ease, background 0.15s ease;">
-          ⚡ Turn On Deal Alerts
+        <button type="button" id="dash-push-optin-btn" onclick="activatePushFromDashboard()" style="background: #FFDD00; color: #09090b; font-weight: 700; border: none; padding: 10px 18px; border-radius: 8px; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: transform 0.15s ease, background 0.15s ease;">
+          {{ icon('zap', 15) }}
+          <span>Turn On Deal Alerts</span>
         </button>
-        <button type="button" onclick="dismissDashboardPushBanner()" style="background: transparent; border: none; color: #71717a; font-size: 20px; cursor: pointer; padding: 4px 8px; line-height: 1;" title="Dismiss">&times;</button>
+        <button type="button" onclick="dismissDashboardPushBanner()" aria-label="Dismiss push alert banner" style="background: transparent; border: none; color: #71717a; cursor: pointer; padding: 6px; display: inline-flex; align-items: center;" title="Dismiss">
+          {{ icon('x', 18) }}
+        </button>
       </div>
     </div>
   </div>
 
   {% if today_deal %}
   <!-- SECTION 1.6: TODAY'S SPECIAL DEAL BANNER -->
-  <div class="dash-deal-banner" id="dash-deal-banner" style="background: linear-gradient(135deg, #18181b 0%, #09090b 100%); border: 1.5px solid #FFC400; border-radius: 16px; padding: 18px 22px; margin-bottom: 24px; box-shadow: 0 6px 24px rgba(255, 196, 0, 0.12); position: relative; overflow: hidden;">
+  <div class="dash-deal-banner" id="dash-deal-banner" style="background: linear-gradient(135deg, #18181b 0%, #09090b 100%); border: 1.5px solid #FFC400; border-radius: 16px; padding: 16px 18px; margin-bottom: 20px; box-shadow: 0 6px 24px rgba(255, 196, 0, 0.12); position: relative; overflow: hidden;">
     <div style="position: absolute; right: -25px; top: -25px; width: 120px; height: 120px; background: rgba(255,196,0,0.06); border-radius: 50%; pointer-events: none;"></div>
-    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; position: relative; z-index: 1;">
-      <div style="display: flex; align-items: center; gap: 14px; flex: 1; min-width: 260px;">
-        <div style="width: 48px; height: 48px; border-radius: 14px; background: #FFC400; color: #09090b; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; flex-shrink: 0; box-shadow: 0 4px 14px rgba(255,196,0,0.35);">
-          🔥
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px; position: relative; z-index: 1;">
+      <div style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0;">
+        <div style="width: 48px; height: 48px; border-radius: 14px; background: #FFC400; color: #09090b; display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 4px 14px rgba(255,196,0,0.35);">
+          {{ icon('flame', 24) }}
         </div>
         <div>
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 3px;">
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 3px; flex-wrap: wrap;">
             <span style="background: #FFC400; color: #09090b; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 5px; text-transform: uppercase;">TODAY'S SPECIAL DEAL</span>
-            <span style="color: #93c5fd; font-size: 12px; font-weight: 600;">⏳ {{ today_deal.validity }}</span>
+            <span style="color: #93c5fd; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+              {{ icon('clock', 12) }}
+              <span>{{ today_deal.validity }}</span>
+            </span>
           </div>
           <h4 style="font-family: 'Space Grotesk', sans-serif; font-size: 17px; font-weight: 700; color: #ffffff; margin: 0 0 2px 0;">
             {{ today_deal.network }} {{ today_deal.data_size }} for only <span style="color: #4ade80; font-weight: 800;">₦{{ "{:,.2f}".format(today_deal.price|float) }}</span>
@@ -267,26 +119,17 @@
         </div>
       </div>
       <div style="display: flex; align-items: center; gap: 10px;">
-        <a href="{{ url_for('web.buy_data', network=today_deal.network) }}" onclick="if(navigator.vibrate) navigator.vibrate(15);" style="background: #FFC400; color: #09090b; font-weight: 800; text-decoration: none; padding: 11px 22px; border-radius: 8px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(255, 196, 0, 0.25); transition: transform 0.1s ease;">
-          ⚡ Claim Deal Now →
+        <a href="{{ url_for('web.buy_data', network=today_deal.network) }}" onclick="if(navigator.vibrate) navigator.vibrate(15);" style="background: #FFC400; color: #09090b; font-weight: 800; text-decoration: none; padding: 11px 20px; border-radius: 8px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 12px rgba(255, 196, 0, 0.25); transition: transform 0.1s ease;">
+          {{ icon('zap', 15) }}
+          <span>Claim Deal Now</span>
+          {{ icon('arrow-right', 14) }}
         </a>
-        <button type="button" onclick="dismissDealBanner()" style="background: transparent; border: none; color: #71717a; font-size: 22px; cursor: pointer; padding: 4px 8px; line-height: 1;" title="Dismiss">&times;</button>
+        <button type="button" onclick="dismissDealBanner()" aria-label="Dismiss deal banner" style="background: transparent; border: none; color: #71717a; cursor: pointer; padding: 6px; display: inline-flex; align-items: center;" title="Dismiss">
+          {{ icon('x', 18) }}
+        </button>
       </div>
     </div>
   </div>
-  <script>
-    function dismissDealBanner() {
-      const b = document.getElementById('dash-deal-banner');
-      if (b) {
-        b.style.display = 'none';
-        sessionStorage.setItem('waj_deal_dismissed', 'true');
-      }
-    }
-    if (sessionStorage.getItem('waj_deal_dismissed') === 'true') {
-      const b = document.getElementById('dash-deal-banner');
-      if (b) b.style.display = 'none';
-    }
-  </script>
   {% endif %}
 
   <!-- SECTION 2: WALLET -->
@@ -295,22 +138,27 @@
       <div class="wallet-card-main">
         <div class="wallet-header">
           <span class="wallet-kicker">AVAILABLE BALANCE</span>
-          <span class="wallet-instant-badge">● Instant Funding</span>
+          <span class="wallet-instant-badge" style="display: inline-flex; align-items: center; gap: 5px;">
+            <span style="width: 6px; height: 6px; border-radius: 50%; background: #4ade80; display: inline-block;"></span>
+            Instant Funding
+          </span>
         </div>
         <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 20px;">
           <div class="wallet-figure" style="margin-bottom: 0;">
             <span class="currency-symbol">₦</span><span id="dash-balance-amount">{{ "{:,.2f}".format(user.wallet_balance) }}</span>
           </div>
-          <button type="button" id="toggle-balance-btn" onclick="toggleWalletBalancePrivacy()" aria-label="Toggle balance visibility" title="Show/Hide balance" style="background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 50%; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #ffffff; font-size: 15px; transition: all 0.15s ease;">
-            <span id="balance-eye-icon">👁️</span>
+          <button type="button" id="toggle-balance-btn" onclick="toggleWalletBalancePrivacy()" aria-label="Toggle balance visibility" title="Show/Hide balance" style="background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 50%; width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #ffffff; transition: all 0.15s ease;">
+            <span id="balance-eye-icon" style="display: inline-flex;">{{ icon('eye', 16) }}</span>
           </button>
         </div>
         <div class="wallet-actions">
           <a class="btn-wallet-primary" href="{{ url_for('web.fund_wallet') }}">
-            <span>＋</span> Fund Wallet
+            {{ icon('plus', 16) }}
+            <span>Fund Wallet</span>
           </a>
           <a class="btn-wallet-secondary" href="{{ url_for('web.transactions_page') }}">
-            <span>💳</span> Transaction History
+            {{ icon('card', 16) }}
+            <span>Transaction History</span>
           </a>
         </div>
       </div>
@@ -321,7 +169,10 @@
         </div>
         <div class="wallet-info-item">
           <span class="wii-label">Payment Gateway</span>
-          <strong class="wii-val">Paystack Secured 🔒</strong>
+          <strong class="wii-val" style="display: inline-flex; align-items: center; gap: 5px;">
+            <span>Paystack Secured</span>
+            <span style="color: #4ade80; display: inline-flex;">{{ icon('lock', 13) }}</span>
+          </strong>
         </div>
         <div class="wallet-info-item">
           <span class="wii-label">Active Referrals</span>
@@ -341,58 +192,100 @@
     </div>
     <div class="services-action-grid">
       <a class="service-action-tile" href="{{ url_for('web.airtime_page') }}">
-        <div class="service-tile-icon icon-airtime">📱</div>
+        <div class="service-tile-icon icon-airtime" style="color: #b45309;">{{ icon('phone', 21) }}</div>
         <div class="service-tile-content">
           <strong>Airtime</strong>
           <small>Recharge any network</small>
         </div>
-        <span class="service-tile-arrow">→</span>
+        <span class="service-tile-arrow">{{ icon('arrow-right', 16) }}</span>
       </a>
 
       <a class="service-action-tile" href="{{ url_for('web.buy_data') }}">
-        <div class="service-tile-icon icon-data">📶</div>
+        <div class="service-tile-icon icon-data" style="color: #0284c7;">{{ icon('wifi', 21) }}</div>
         <div class="service-tile-content">
           <strong>Data Bundles</strong>
           <small>SME, Corporate &amp; Direct</small>
         </div>
-        <span class="service-tile-arrow">→</span>
+        <span class="service-tile-arrow">{{ icon('arrow-right', 16) }}</span>
       </a>
 
       <a class="service-action-tile" href="{{ url_for('web.cable_page') }}">
-        <div class="service-tile-icon icon-tv">📺</div>
+        <div class="service-tile-icon icon-tv" style="color: #7c3aed;">{{ icon('tv', 21) }}</div>
         <div class="service-tile-content">
           <strong>Cable TV</strong>
           <small>DSTV, GOtv, Startimes</small>
         </div>
-        <span class="service-tile-arrow">→</span>
+        <span class="service-tile-arrow">{{ icon('arrow-right', 16) }}</span>
       </a>
 
       <a class="service-action-tile" href="{{ url_for('web.electricity_page') }}">
-        <div class="service-tile-icon icon-electric">⚡</div>
+        <div class="service-tile-icon icon-electric" style="color: #d97706;">{{ icon('zap', 21) }}</div>
         <div class="service-tile-content">
           <strong>Electricity</strong>
           <small>Prepaid &amp; Postpaid tokens</small>
         </div>
-        <span class="service-tile-arrow">→</span>
+        <span class="service-tile-arrow">{{ icon('arrow-right', 16) }}</span>
       </a>
 
       <a class="service-action-tile" href="{{ url_for('web.education_page') }}">
-        <div class="service-tile-icon icon-exam">🎓</div>
+        <div class="service-tile-icon icon-exam" style="color: #a21caf;">{{ icon('graduation', 21) }}</div>
         <div class="service-tile-content">
           <strong>Exam PINs</strong>
           <small>WAEC, NECO &amp; JAMB cards</small>
         </div>
-        <span class="service-tile-arrow">→</span>
+        <span class="service-tile-arrow">{{ icon('arrow-right', 16) }}</span>
       </a>
     </div>
   </section>
+
+  <!-- SECTION 3.5: SAVED SERVICES (1-TAP REPEAT) -->
+  {% if saved_services %}
+  <section class="dash-section dash-saved-section">
+    <div class="section-title-bar">
+      <div>
+        <h2 class="section-heading-text">Saved Beneficiaries</h2>
+        <p class="section-subheading-text">Tap any saved number, decoder, or meter to repeat quickly</p>
+      </div>
+    </div>
+    <div class="saved-services-grid">
+      {% for saved in saved_services %}
+      {% if saved.service_type == 'airtime' %}
+        {% set repeat_url = url_for('web.airtime_page', phone=saved.identifier, network=saved.provider or '') %}
+      {% elif saved.service_type == 'cable' %}
+        {% set repeat_url = url_for('web.cable_page', provider=saved.provider or 'DSTV', smartcard=saved.identifier) %}
+      {% elif saved.service_type == 'electricity' %}
+        {% set repeat_url = url_for('web.electricity_page', disco=saved.provider or 'IE', meter=saved.identifier, meter_type=saved.meter_type or 'PREPAID') %}
+      {% else %}
+        {% set repeat_url = url_for('web.buy_data', phone=saved.identifier, network=saved.provider or 'MTN') %}
+      {% endif %}
+      <div class="saved-service-card" style="transition: border-color 0.15s ease;">
+        <a href="{{ repeat_url }}" style="display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-decoration: none;">
+          <div class="saved-card-icon">{{ icon('star', 15) }}</div>
+          <div class="saved-card-body">
+            <strong class="saved-card-title">{{ saved.label or saved.identifier }}</strong>
+            <span class="saved-card-sub">{{ saved.service_type|title }}{% if saved.provider %} · {{ saved.provider }}{% endif %} · {{ saved.identifier }}</span>
+          </div>
+        </a>
+        <form method="POST" action="{{ url_for('web.delete_saved_service', saved_service_id=saved.id) }}" style="margin: 0;">
+          <button type="submit" class="saved-card-remove" title="Remove saved service" aria-label="Remove {{ saved.label or saved.identifier }}" style="width: auto; padding: 4px; background: transparent; color: var(--slate-subtle); display: inline-flex; align-items: center;">
+            {{ icon('x', 15) }}
+          </button>
+        </form>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
 
   <!-- SECTION 4: REFERRAL -->
   {% if referral %}
   <section class="dash-section dash-referral-section">
     <div class="compact-referral-card">
       <div class="referral-card-left">
-        <div class="ref-badge">🎁 REFER &amp; EARN</div>
+        <div class="ref-badge" style="display: inline-flex; align-items: center; gap: 5px;">
+          {{ icon('gift', 13) }}
+          <span>REFER &amp; EARN</span>
+        </div>
         <h3 class="ref-heading">Get ₦100 Wallet Credit Per Referral</h3>
         <p class="ref-subtext">Invite friends using your unique link. Earn ₦100 credited straight to your wallet on their first ₦500+ order!</p>
         <div class="ref-metrics-inline">
@@ -415,16 +308,19 @@
         <label class="ref-link-label" for="dash-ref-link">YOUR REFERRAL LINK</label>
         <div class="ref-copy-box">
           <input type="text" id="dash-ref-link" readonly value="{{ referral.referral_url }}">
-          <button type="button" class="btn-copy-link" onclick="navigator.clipboard.writeText('{{ referral.referral_url }}').then(() => { const t = this.innerText; this.innerText = 'Copied!'; setTimeout(() => this.innerText = t, 2000); });">
-            Copy Link
+          <button type="button" class="btn-copy-link" id="dash-copy-ref-btn" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            {{ icon('copy', 14) }}
+            <span>Copy Link</span>
           </button>
         </div>
         <div class="ref-share-row">
           <a class="btn-share-whatsapp" href="https://wa.me/?text={{ 'Join me on WAJ VTU for fast, affordable airtime, data and bill payments! Register here: ' | urlencode }}{{ referral.referral_url | urlencode }}" target="_blank" rel="noopener">
-            <span>💬</span> Share on WhatsApp
+            {{ icon('message', 14) }}
+            <span>Share on WhatsApp</span>
           </a>
-          <a class="btn-view-stats" href="{{ url_for('web.referrals_page') }}">
-            View Details →
+          <a class="btn-view-stats" href="{{ url_for('web.referrals_page') }}" style="display: inline-flex; align-items: center; gap: 4px;">
+            <span>View Details</span>
+            {{ icon('arrow-right', 14) }}
           </a>
         </div>
       </div>
@@ -439,7 +335,10 @@
         <h2 class="section-heading-text">Recent Transactions</h2>
         <p class="section-subheading-text">Your latest payments and wallet updates</p>
       </div>
-      <a class="see-all-link" href="{{ url_for('web.transactions_page') }}">View all transactions →</a>
+      <a class="see-all-link" href="{{ url_for('web.transactions_page') }}" style="display: inline-flex; align-items: center; gap: 4px;">
+        <span>View all transactions</span>
+        {{ icon('arrow-right', 14) }}
+      </a>
     </div>
 
     <div class="transactions-container">
@@ -461,8 +360,15 @@
             <tr>
               <td>
                 <div class="tx-cell-service">
-                  <span class="tx-type-icon icon-{{ tx.type|lower if tx.type|lower in ['data','airtime','electric','tv'] else 'more' }}">
-                    {% if tx.type == 'DATA' %}📶{% elif tx.type == 'AIRTIME' %}📱{% elif tx.type == 'ELECTRICITY' %}⚡{% elif tx.type == 'CABLE' %}📺{% elif tx.type == 'BETTING' %}🎯{% elif tx.type == 'EDU' %}🎓{% elif tx.type == 'DEPOSIT' %}＋{% else %}•••{% endif %}
+                  <span class="tx-type-icon icon-{{ 'electric' if tx.type == 'ELECTRICITY' else ('tv' if tx.type == 'CABLE' else (tx.type|lower if tx.type|lower in ['data','airtime'] else 'more')) }}" style="color: #09090b;">
+                    {% if tx.type == 'DATA' %}{{ icon('wifi', 15) }}
+                    {% elif tx.type == 'AIRTIME' %}{{ icon('phone', 15) }}
+                    {% elif tx.type == 'ELECTRICITY' %}{{ icon('zap', 15) }}
+                    {% elif tx.type == 'CABLE' %}{{ icon('tv', 15) }}
+                    {% elif tx.type == 'BETTING' %}{{ icon('target', 15) }}
+                    {% elif tx.type == 'EDU' %}{{ icon('graduation', 15) }}
+                    {% elif tx.type == 'DEPOSIT' %}{{ icon('plus', 15) }}
+                    {% else %}{{ icon('more', 15) }}{% endif %}
                   </span>
                   <div>
                     <strong>{{ tx.type|title }}</strong>
@@ -505,7 +411,7 @@
       </div>
       {% else %}
       <div class="empty-state-card">
-        <span class="empty-icon">💳</span>
+        <span class="empty-icon" style="display: inline-flex; color: var(--slate-light);">{{ icon('card', 34) }}</span>
         <h3>No transactions yet</h3>
         <p>When you recharge or fund your wallet, your records will appear here.</p>
         <a href="{{ url_for('web.buy_data') }}" class="btn-empty-action">Buy Data Now</a>
@@ -513,126 +419,110 @@
       {% endif %}
     </div>
   </section>
-
-  <!-- SECTION 6: SAVED SERVICES -->
-  {% if saved_services %}
-  <section class="dash-section dash-saved-section">
-    <div class="section-title-bar">
-      <div>
-        <h2 class="section-heading-text">Saved Services</h2>
-        <p class="section-subheading-text">Quickly repeat payments to your saved accounts and meters</p>
-      </div>
-    </div>
-    <div class="saved-services-grid">
-      {% for saved in saved_services %}
-      <div class="saved-service-card">
-        <div class="saved-card-icon">★</div>
-        <div class="saved-card-body">
-          <strong class="saved-card-title">{{ saved.label }}</strong>
-          <span class="saved-card-sub">{{ saved.service_type|title }}{% if saved.provider %} · {{ saved.provider }}{% endif %} · {{ saved.identifier }}</span>
-        </div>
-        <form method="POST" action="{{ url_for('web.delete_saved_service', saved_service_id=saved.id) }}">
-          <button type="submit" class="saved-card-remove" title="Remove saved service">&times;</button>
-        </form>
-      </div>
-      {% endfor %}
-    </div>
-  </section>
-  {% endif %}
 </main>
 
 <script>
-  async function updateDashboardPushBannerState() {
-    const banner = document.getElementById('dash-push-alert-banner');
-    if (!banner) return;
-    if (sessionStorage.getItem('dismissed_dash_push_banner')) {
-      banner.style.display = 'none';
-      return;
-    }
-    if (typeof isPushSubscribed === 'function') {
-      const isSub = await isPushSubscribed();
-      if (isSub) {
-        banner.style.display = 'none';
-      } else {
-        banner.style.display = 'block';
-      }
-    } else {
-      if ('Notification' in window && Notification.permission !== 'granted') {
-        banner.style.display = 'block';
-      }
-    }
-  }
-
-  async function activatePushFromDashboard() {
-    const btn = document.getElementById('dash-push-optin-btn');
-    const banner = document.getElementById('dash-push-alert-banner');
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Activating...';
-    }
-    if (typeof subscribeUserToPush === 'function') {
-      const ok = await subscribeUserToPush(true);
-      if (ok) {
-        if (btn) {
-          btn.textContent = 'Alerts Activated! ✅';
-          btn.style.background = '#10b981';
-          btn.style.color = '#ffffff';
-        }
-        setTimeout(() => {
-          if (banner) banner.style.display = 'none';
-        }, 1800);
-      } else {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = 'Retry Alerts 🔔';
-        }
-      }
-    }
-  }
-
-  function dismissDashboardPushBanner() {
-    const banner = document.getElementById('dash-push-alert-banner');
-    if (banner) banner.style.display = 'none';
-    sessionStorage.setItem('dismissed_dash_push_banner', '1');
-  }
-
-  function toggleWalletBalancePrivacy() {
-    const amountSpan = document.getElementById('dash-balance-amount');
-    const eyeIcon = document.getElementById('balance-eye-icon');
-    if (!amountSpan) return;
-    const raw = '{{ "{:,.2f}".format(user.wallet_balance) }}';
-    const isHidden = localStorage.getItem('waj_hide_balance') === 'true';
-
-    if (isHidden) {
-      amountSpan.textContent = raw;
-      if (eyeIcon) eyeIcon.textContent = '👁️';
-      localStorage.setItem('waj_hide_balance', 'false');
-    } else {
-      amountSpan.textContent = '••••••';
-      if (eyeIcon) eyeIcon.textContent = '🙈';
-      localStorage.setItem('waj_hide_balance', 'true');
-    }
-    if (navigator.vibrate) navigator.vibrate(15);
-  }
-
-  // Restore balance privacy preference immediately
   (function() {
-    if (localStorage.getItem('waj_hide_balance') === 'true') {
-      const amountSpan = document.getElementById('dash-balance-amount');
-      const eyeIcon = document.getElementById('balance-eye-icon');
-      if (amountSpan) amountSpan.textContent = '••••••';
-      if (eyeIcon) eyeIcon.textContent = '🙈';
+    window.dismissDealBanner = function() {
+      var b = document.getElementById('dash-deal-banner');
+      if (b) {
+        b.style.display = 'none';
+        sessionStorage.setItem('waj_deal_dismissed', 'true');
+      }
+    };
+    if (sessionStorage.getItem('waj_deal_dismissed') === 'true') {
+      var dealEl = document.getElementById('dash-deal-banner');
+      if (dealEl) dealEl.style.display = 'none';
     }
-  })();
 
-  function initDashboardPushBanner() {
-    if (!document.querySelector('.customer-dashboard-container')) return;
-    setTimeout(updateDashboardPushBannerState, 250);
-  }
-  window.addEventListener('load', initDashboardPushBanner, { once: true });
-  if (!window.__wajDashboardPageReadyBound) {
-    window.__wajDashboardPageReadyBound = true;
-    document.addEventListener('waj:page-ready', initDashboardPushBanner);
-  }
+    window.updateDashboardPushBannerState = async function() {
+      var banner = document.getElementById('dash-push-alert-banner');
+      if (!banner) return;
+      if (sessionStorage.getItem('dismissed_dash_push_banner')) {
+        banner.style.display = 'none';
+        return;
+      }
+      if (typeof isPushSubscribed === 'function') {
+        var isSub = await isPushSubscribed();
+        banner.style.display = isSub ? 'none' : 'block';
+      } else if ('Notification' in window && Notification.permission !== 'granted') {
+        banner.style.display = 'block';
+      }
+    };
+
+    window.activatePushFromDashboard = async function() {
+      var btn = document.getElementById('dash-push-optin-btn');
+      var banner = document.getElementById('dash-push-alert-banner');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Activating...';
+      }
+      if (typeof subscribeUserToPush === 'function') {
+        var ok = await subscribeUserToPush(true);
+        if (ok) {
+          if (btn) {
+            btn.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('check', 15) : '') + '<span>Alerts Activated</span>';
+            btn.style.background = '#10b981';
+            btn.style.color = '#ffffff';
+          }
+          setTimeout(function() {
+            if (banner) banner.style.display = 'none';
+          }, 1600);
+        } else if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('bell', 15) : '') + '<span>Retry Alerts</span>';
+        }
+      }
+    };
+
+    window.dismissDashboardPushBanner = function() {
+      var banner = document.getElementById('dash-push-alert-banner');
+      if (banner) banner.style.display = 'none';
+      sessionStorage.setItem('dismissed_dash_push_banner', '1');
+    };
+
+    var rawBalance = '{{ "{:,.2f}".format(user.wallet_balance) }}';
+    window.toggleWalletBalancePrivacy = function() {
+      var amountSpan = document.getElementById('dash-balance-amount');
+      var eyeIcon = document.getElementById('balance-eye-icon');
+      if (!amountSpan) return;
+      var isHidden = localStorage.getItem('waj_hide_balance') === 'true';
+      if (isHidden) {
+        amountSpan.textContent = rawBalance;
+        if (eyeIcon && typeof window.wajSvg === 'function') eyeIcon.innerHTML = window.wajSvg('eye', 16);
+        localStorage.setItem('waj_hide_balance', 'false');
+      } else {
+        amountSpan.textContent = '••••••';
+        if (eyeIcon && typeof window.wajSvg === 'function') eyeIcon.innerHTML = window.wajSvg('eye-off', 16);
+        localStorage.setItem('waj_hide_balance', 'true');
+      }
+      if (navigator.vibrate) navigator.vibrate(15);
+    };
+
+    if (localStorage.getItem('waj_hide_balance') === 'true') {
+      var amountSpan = document.getElementById('dash-balance-amount');
+      var eyeIcon = document.getElementById('balance-eye-icon');
+      if (amountSpan) amountSpan.textContent = '••••••';
+      if (eyeIcon && typeof window.wajSvg === 'function') eyeIcon.innerHTML = window.wajSvg('eye-off', 16);
+    }
+
+    var copyRefBtn = document.getElementById('dash-copy-ref-btn');
+    if (copyRefBtn) {
+      copyRefBtn.addEventListener('click', function() {
+        var refInput = document.getElementById('dash-ref-link');
+        if (!refInput) return;
+        navigator.clipboard.writeText(refInput.value).then(function() {
+          if (typeof window.wajToast === 'function') {
+            window.wajToast('Referral link copied to clipboard.', 'success');
+          }
+          var orig = copyRefBtn.innerHTML;
+          copyRefBtn.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('check', 14) : '') + '<span>Copied</span>';
+          setTimeout(function() { copyRefBtn.innerHTML = orig; }, 2000);
+        });
+      });
+    }
+
+    setTimeout(window.updateDashboardPushBannerState, 200);
+  })();
 </script>
 {% endblock %}

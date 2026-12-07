@@ -1,3 +1,4 @@
+{% from "web/_icons.html" import icon %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -51,8 +52,12 @@
             font-size: 13px;
             font-weight: 500;
             white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
             transition: all 0.15s ease;
         }
+        .waj-icon { display: inline-block; vertical-align: -0.15em; flex-shrink: 0; }
         .navbar .nav-links a:hover { color: #ffffff; background: rgba(255,255,255,0.08); }
         .navbar .nav-links a.active { background-color: #ffc400; color: #09090b; font-weight: 700; }
         .container { max-width: 1200px; margin: 24px auto; padding: 0 20px; }
@@ -67,12 +72,12 @@
 </head>
 <body>
     <nav class="navbar">
-        <a href="/admin/dashboard" class="brand">⚡ WAJ <span>VTU</span> Admin</a>
+        <a href="/admin/dashboard" class="brand">{{ icon('zap', 17) }} WAJ <span>VTU</span> Admin</a>
         <ul class="nav-links">
-            <li><a href="/admin/dashboard" class="{% if request.path == '/admin/dashboard' %}active{% endif %}">📊 Dashboard</a></li>
-            <li><a href="/admin/transactions" class="{% if request.path == '/admin/transactions' %}active{% endif %}">💳 Transactions</a></li>
-            <li><a href="/admin/users" class="{% if request.path == '/admin/users' %}active{% endif %}">👥 Customers</a></li>
-            <li><a href="/admin/marketing" class="{% if '/admin/marketing' in request.path %}active{% endif %}">🚀 Marketing</a></li>
+            <li><a href="/admin/dashboard" class="{% if request.path == '/admin/dashboard' %}active{% endif %}">{{ icon('chart', 15) }} Dashboard</a></li>
+            <li><a href="/admin/transactions" class="{% if request.path == '/admin/transactions' %}active{% endif %}">{{ icon('card', 15) }} Transactions</a></li>
+            <li><a href="/admin/users" class="{% if request.path == '/admin/users' %}active{% endif %}">{{ icon('users', 15) }} Customers</a></li>
+            <li><a href="/admin/marketing" class="{% if '/admin/marketing' in request.path %}active{% endif %}">{{ icon('rocket', 15) }} Marketing</a></li>
         </ul>
     </nav>
     <div class="container">

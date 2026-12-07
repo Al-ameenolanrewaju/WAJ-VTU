@@ -1,33 +1,34 @@
+{% from "web/_icons.html" import icon %}
 <nav class="site-nav">
   <div class="site-nav-container">
     <div class="site-nav-left">
       <a class="site-brand" href="{{ url_for('web.dashboard') }}">
-        <span class="site-brand-icon">⚡</span>WAJ <span>VTU</span>
+        <span class="site-brand-icon">{{ icon('zap', 17) }}</span>WAJ <span>VTU</span>
       </a>
       <div class="site-nav-links" id="site-desktop-links">
         <a href="{{ url_for('web.dashboard') }}" class="nav-item {{ 'active' if request.path == url_for('web.dashboard') else '' }}">
-          <span class="nav-icon">📊</span>Dashboard
+          <span class="nav-icon">{{ icon('chart', 16) }}</span>Dashboard
         </a>
         <a href="{{ url_for('web.transactions_page') }}" class="nav-item {{ 'active' if request.path == url_for('web.transactions_page') else '' }}">
-          <span class="nav-icon">💳</span>Transactions
+          <span class="nav-icon">{{ icon('card', 16) }}</span>Transactions
         </a>
         <div class="nav-dropdown">
           <button type="button" class="nav-dropdown-toggle {{ 'active' if '/buy' in request.path else '' }}" aria-haspopup="true" aria-expanded="false" onclick="this.parentElement.classList.toggle('open');">
-            <span class="nav-icon">⚡</span>Services <span class="arrow-down">▾</span>
+            <span class="nav-icon">{{ icon('grid', 16) }}</span>Services <span class="arrow-down">{{ icon('chevron-down', 13) }}</span>
           </button>
           <div class="nav-dropdown-menu">
-            <a href="{{ url_for('web.airtime_page') }}">📱 Airtime Recharge</a>
-            <a href="{{ url_for('web.buy_data') }}">📶 Data Bundles</a>
-            <a href="{{ url_for('web.cable_page') }}">📺 Cable TV</a>
-            <a href="{{ url_for('web.electricity_page') }}">⚡ Electricity Bills</a>
-            <a href="{{ url_for('web.education_page') }}">🎓 Exam PINs</a>
+            <a href="{{ url_for('web.airtime_page') }}" style="display: flex; align-items: center; gap: 9px;">{{ icon('phone', 15) }}<span>Airtime Recharge</span></a>
+            <a href="{{ url_for('web.buy_data') }}" style="display: flex; align-items: center; gap: 9px;">{{ icon('wifi', 15) }}<span>Data Bundles</span></a>
+            <a href="{{ url_for('web.cable_page') }}" style="display: flex; align-items: center; gap: 9px;">{{ icon('tv', 15) }}<span>Cable TV</span></a>
+            <a href="{{ url_for('web.electricity_page') }}" style="display: flex; align-items: center; gap: 9px;">{{ icon('zap', 15) }}<span>Electricity Bills</span></a>
+            <a href="{{ url_for('web.education_page') }}" style="display: flex; align-items: center; gap: 9px;">{{ icon('graduation', 15) }}<span>Exam PINs</span></a>
           </div>
         </div>
         <a href="{{ url_for('web.referrals_page') }}" class="nav-item {{ 'active' if request.path == url_for('web.referrals_page') else '' }}">
-          <span class="nav-icon">🎁</span>Referrals
+          <span class="nav-icon">{{ icon('gift', 16) }}</span>Referrals
         </a>
         <a href="{{ url_for('web.support_page') }}" class="nav-item {{ 'active' if request.path == url_for('web.support_page') else '' }}">
-          <span class="nav-icon">🎧</span>Support
+          <span class="nav-icon">{{ icon('headphones', 16) }}</span>Support
         </a>
       </div>
     </div>
@@ -36,13 +37,13 @@
       <a class="nav-wallet-pill" href="{{ url_for('web.fund_wallet') }}" title="Fund wallet">
         <span class="pill-label">Balance</span>
         <strong class="pill-amount">₦{{ "{:,.2f}".format(user.wallet_balance if user else 0) }}</strong>
-        <span class="pill-add">＋</span>
+        <span class="pill-add" style="display: inline-flex; align-items: center;">{{ icon('plus', 13) }}</span>
       </a>
 
       <!-- In-App Notification Bell & Dropdown -->
       <div class="nav-notif-container" style="position: relative;">
-        <button type="button" id="nav-notif-bell" onclick="toggleNotificationMenu(event)" aria-label="Notifications" style="background: transparent; border: 1px solid var(--border); border-radius: 50%; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; font-size: 16px;">
-          🔔
+        <button type="button" id="nav-notif-bell" onclick="toggleNotificationMenu(event)" aria-label="Notifications" style="background: transparent; border: 1px solid var(--border); border-radius: 50%; width: 38px; height: 38px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; position: relative; color: var(--indigo);">
+          {{ icon('bell', 17) }}
           <span id="nav-notif-count" style="display: none; position: absolute; top: -3px; right: -3px; background: #dc2626; color: #ffffff; font-size: 10px; font-weight: 800; border-radius: 10px; min-width: 17px; height: 17px; line-height: 17px; text-align: center; padding: 0 4px; box-shadow: 0 2px 5px rgba(220,38,38,0.5);">0</span>
         </button>
 
@@ -50,8 +51,9 @@
         <div id="nav-notif-box" style="display: none; position: absolute; right: 0; top: 48px; width: 340px; max-width: 90vw; background: #ffffff; border: 1px solid #e4e4e7; border-radius: 14px; box-shadow: 0 12px 35px rgba(0,0,0,0.15); z-index: 1000; overflow: hidden; font-family: 'Inter', sans-serif;">
           <div style="padding: 12px 16px; border-bottom: 1px solid #f4f4f5; display: flex; justify-content: space-between; align-items: center; background: #fafafa;">
             <div style="font-weight: 700; font-size: 13px; color: #09090b; display: flex; align-items: center; gap: 6px;">
-              <span>🔔 Notifications</span>
-              <button type="button" onclick="playSuccessChime();" title="Test sound chime" style="background: transparent; border: none; font-size: 12px; cursor: pointer;">🔊</button>
+              {{ icon('bell', 14) }}
+              <span>Notifications</span>
+              <button type="button" onclick="playSuccessChime();" title="Test sound chime" aria-label="Test sound chime" style="background: transparent; border: none; color: #52525b; display: inline-flex; align-items: center; cursor: pointer; padding: 2px;">{{ icon('volume', 14) }}</button>
             </div>
             <button type="button" onclick="markAllNotificationsAsRead()" style="background: transparent; border: none; color: #2563eb; font-size: 11px; font-weight: 600; cursor: pointer;">Mark all read</button>
           </div>
@@ -59,14 +61,20 @@
             <div style="text-align: center; padding: 24px; color: #a1a1aa; font-size: 12px;">Loading notifications...</div>
           </div>
           <div style="padding: 8px 14px; border-top: 1px solid #f4f4f5; text-align: center; background: #fafafa;">
-            <a href="{{ url_for('web.transactions_page') }}" style="font-size: 11px; color: #64748b; font-weight: 600;">View Transaction History →</a>
+            <a href="{{ url_for('web.transactions_page') }}" style="font-size: 11px; color: #64748b; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
+              <span>View Transaction History</span>
+              {{ icon('arrow-right', 12) }}
+            </a>
           </div>
         </div>
       </div>
 
       <div class="nav-user-cluster">
         {% if is_admin or session.get('is_admin') or (user and user.is_admin) %}
-        <a class="nav-admin-badge" href="{{ url_for('admin_dashboard') }}" title="Admin Control Panel" style="margin-right: 4px;">🛠️ Admin</a>
+        <a class="nav-admin-badge" href="{{ url_for('admin_dashboard') }}" title="Admin Control Panel" style="margin-right: 4px; display: inline-flex; align-items: center; gap: 5px;">
+          {{ icon('wrench', 13) }}
+          <span>Admin</span>
+        </a>
         {% endif %}
         <span class="nav-avatar" title="{{ user.name or 'Account' }}" onclick="openProfileModal();" style="cursor: pointer;">{{ (user.name or "U")[0]|upper }}</span>
         <a href="{{ url_for('auth.logout') }}" class="nav-logout-link" title="Log out">Logout</a>
@@ -79,34 +87,98 @@
 <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Primary mobile navigation">
   <!-- 1. Dashboard -->
   <a href="{{ url_for('web.dashboard') }}" class="bnav-item {{ 'active' if request.path == url_for('web.dashboard') else '' }}">
-    <span class="bnav-icon">📊</span>
+    <span class="bnav-icon">{{ icon('chart', 19) }}</span>
     <span class="bnav-text">Dashboard</span>
   </a>
 
-  <!-- 2. Services -->
-  <a href="{{ url_for('web.buy_data') }}" class="bnav-item {{ 'active' if '/buy' in request.path else '' }}">
-    <span class="bnav-icon">⚡</span>
+  <!-- 2. Services (Opens Quick Services Picker) -->
+  <button type="button" class="bnav-item {{ 'active' if '/buy' in request.path else '' }}" id="bnav-services-btn" onclick="toggleServicesSheet();" aria-haspopup="dialog" aria-expanded="false" aria-label="Services">
+    <span class="bnav-icon">{{ icon('grid', 19) }}</span>
     <span class="bnav-text">Services</span>
-  </a>
+  </button>
 
   <!-- 3. Fund (Center Emphasized Action Button) -->
   <a href="{{ url_for('web.fund_wallet') }}" class="bnav-item bnav-fund {{ 'active' if request.path == url_for('web.fund_wallet') else '' }}" aria-label="Fund Wallet">
-    <span class="bnav-fund-circle">＋</span>
+    <span class="bnav-fund-circle">{{ icon('plus', 22) }}</span>
     <span class="bnav-text">Fund</span>
   </a>
 
   <!-- 4. Activity -->
   <a href="{{ url_for('web.transactions_page') }}" class="bnav-item {{ 'active' if request.path == url_for('web.transactions_page') else '' }}">
-    <span class="bnav-icon">💳</span>
+    <span class="bnav-icon">{{ icon('card', 19) }}</span>
     <span class="bnav-text">Activity</span>
   </a>
 
   <!-- 5. More -->
   <button type="button" class="bnav-item bnav-more" id="bnav-more-btn" onclick="toggleMoreSheet();" aria-haspopup="dialog" aria-expanded="false" aria-label="Open More Menu">
-    <span class="bnav-icon">⋯</span>
+    <span class="bnav-icon">{{ icon('more', 19) }}</span>
     <span class="bnav-text">More</span>
   </button>
 </nav>
+
+<!-- Mobile Quick Services Sheet -->
+<div class="mobile-more-sheet-wrapper" id="site-services-sheet" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="more-sheet-backdrop" onclick="closeServicesSheet()"></div>
+  <div class="more-sheet-panel">
+    <div class="more-sheet-handle-wrap" onclick="closeServicesSheet()">
+      <div class="more-sheet-handle"></div>
+    </div>
+    <div class="more-sheet-header">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <span style="width: 34px; height: 34px; border-radius: 10px; background: rgba(255,221,0,0.14); color: #FFDD00; display: inline-flex; align-items: center; justify-content: center;">{{ icon('zap', 18) }}</span>
+        <div>
+          <strong class="more-user-name">Quick Services</strong>
+          <span class="more-user-phone">Choose a service to pay or recharge</span>
+        </div>
+      </div>
+      <button type="button" class="more-sheet-close" aria-label="Close services menu" onclick="closeServicesSheet()">{{ icon('x', 16) }}</button>
+    </div>
+    <div class="more-sheet-scrollable" style="padding-top: 12px;">
+      <div class="more-nav-section" style="margin-bottom: 4px;">
+        <a href="{{ url_for('web.buy_data') }}" class="more-nav-item" onclick="closeServicesSheet()">
+          <span class="more-item-icon" style="color: #38bdf8;">{{ icon('wifi', 18) }}</span>
+          <div class="more-item-flex">
+            <span class="more-item-label">Data Bundles</span>
+            <span class="more-item-sub">SME, Corporate &amp; Direct plans</span>
+          </div>
+          <span class="more-item-badge best">Popular</span>
+        </a>
+        <a href="{{ url_for('web.airtime_page') }}" class="more-nav-item" onclick="closeServicesSheet()">
+          <span class="more-item-icon" style="color: #FFDD00;">{{ icon('phone', 18) }}</span>
+          <div class="more-item-flex">
+            <span class="more-item-label">Airtime Recharge</span>
+            <span class="more-item-sub">MTN, Airtel, Glo &amp; 9mobile</span>
+          </div>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
+        </a>
+        <a href="{{ url_for('web.cable_page') }}" class="more-nav-item" onclick="closeServicesSheet()">
+          <span class="more-item-icon" style="color: #c084fc;">{{ icon('tv', 18) }}</span>
+          <div class="more-item-flex">
+            <span class="more-item-label">Cable TV</span>
+            <span class="more-item-sub">DSTV, GOtv &amp; Startimes</span>
+          </div>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
+        </a>
+        <a href="{{ url_for('web.electricity_page') }}" class="more-nav-item" onclick="closeServicesSheet()">
+          <span class="more-item-icon" style="color: #fbbf24;">{{ icon('zap', 18) }}</span>
+          <div class="more-item-flex">
+            <span class="more-item-label">Electricity Bills</span>
+            <span class="more-item-sub">Prepaid tokens &amp; Postpaid bills</span>
+          </div>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
+        </a>
+        <a href="{{ url_for('web.education_page') }}" class="more-nav-item" onclick="closeServicesSheet()">
+          <span class="more-item-icon" style="color: #f472b6;">{{ icon('graduation', 18) }}</span>
+          <div class="more-item-flex">
+            <span class="more-item-label">Exam PINs</span>
+            <span class="more-item-sub">WAEC, NECO &amp; JAMB cards</span>
+          </div>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Mobile Bottom Sheet ("More" Modal Menu) -->
 <div class="mobile-more-sheet-wrapper" id="site-more-sheet" role="dialog" aria-modal="true" aria-hidden="true">
@@ -126,7 +198,7 @@
           <span class="more-user-phone">{{ user.phone or user.whatsapp_id or user.email or "WAJ VTU Customer" }}</span>
         </div>
       </div>
-      <button type="button" class="more-sheet-close" aria-label="Close menu" onclick="closeMoreSheet()">&times;</button>
+      <button type="button" class="more-sheet-close" aria-label="Close menu" onclick="closeMoreSheet()">{{ icon('x', 16) }}</button>
     </div>
 
     <!-- Wallet Balance Strip with Fund Shortcut -->
@@ -135,86 +207,89 @@
         <span class="more-wallet-label">Wallet Balance</span>
         <div class="more-wallet-balance">₦{{ "{:,.2f}".format(user.wallet_balance if user else 0) }}</div>
       </div>
-      <a href="{{ url_for('web.fund_wallet') }}" class="more-fund-btn">＋ Fund</a>
+      <a href="{{ url_for('web.fund_wallet') }}" class="more-fund-btn" onclick="closeMoreSheet()">
+        {{ icon('plus', 14) }}
+        <span>Fund</span>
+      </a>
     </div>
 
     <!-- Scrollable Organized Sections -->
     <div class="more-sheet-scrollable">
-      
+
       <!-- ACCOUNT -->
       <div class="more-nav-section">
         <div class="more-section-title">ACCOUNT</div>
         <a href="#profile" class="more-nav-item" onclick="openProfileModal(); return false;">
-          <span class="more-item-icon">👤</span>
+          <span class="more-item-icon" style="color: #e4e4e7;">{{ icon('user', 17) }}</span>
           <div class="more-item-flex">
             <span class="more-item-label">Profile</span>
             <span class="more-item-sub">View phone, email &amp; referral code</span>
           </div>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
         <a href="#settings" class="more-nav-item" onclick="openSettingsModal(); return false;">
-          <span class="more-item-icon">⚙️</span>
+          <span class="more-item-icon" style="color: #e4e4e7;">{{ icon('sliders', 17) }}</span>
           <div class="more-item-flex">
             <span class="more-item-label">Settings</span>
             <span class="more-item-sub">Alerts, password &amp; security</span>
           </div>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
       </div>
 
       <!-- SERVICES -->
       <div class="more-nav-section">
         <div class="more-section-title">SERVICES</div>
-        <a href="{{ url_for('web.airtime_page') }}" class="more-nav-item">
-          <span class="more-item-icon">📱</span>
+        <a href="{{ url_for('web.airtime_page') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #FFDD00;">{{ icon('phone', 17) }}</span>
           <span class="more-item-label">Airtime Recharge</span>
           <span class="more-item-badge">Instant</span>
         </a>
-        <a href="{{ url_for('web.buy_data') }}" class="more-nav-item">
-          <span class="more-item-icon">📊</span>
+        <a href="{{ url_for('web.buy_data') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #38bdf8;">{{ icon('wifi', 17) }}</span>
           <span class="more-item-label">Data Bundles</span>
           <span class="more-item-badge best">Discounted</span>
         </a>
-        <a href="{{ url_for('web.cable_page') }}" class="more-nav-item">
-          <span class="more-item-icon">📺</span>
+        <a href="{{ url_for('web.cable_page') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #c084fc;">{{ icon('tv', 17) }}</span>
           <span class="more-item-label">Cable TV</span>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
-        <a href="{{ url_for('web.electricity_page') }}" class="more-nav-item">
-          <span class="more-item-icon">⚡</span>
+        <a href="{{ url_for('web.electricity_page') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #fbbf24;">{{ icon('zap', 17) }}</span>
           <span class="more-item-label">Electricity</span>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
-        <a href="{{ url_for('web.education_page') }}" class="more-nav-item">
-          <span class="more-item-icon">🎓</span>
+        <a href="{{ url_for('web.education_page') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #f472b6;">{{ icon('graduation', 17) }}</span>
           <span class="more-item-label">Exam PINs</span>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
       </div>
 
       <!-- ENGAGEMENT -->
       <div class="more-nav-section">
         <div class="more-section-title">ENGAGEMENT</div>
-        <a href="{{ url_for('web.referrals_page') }}" class="more-nav-item">
-          <span class="more-item-icon">🎁</span>
+        <a href="{{ url_for('web.referrals_page') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #4ade80;">{{ icon('gift', 17) }}</span>
           <div class="more-item-flex">
             <span class="more-item-label">Refer &amp; Earn</span>
             <span class="more-item-sub">Earn passive cash on invites</span>
           </div>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
       </div>
 
       <!-- SUPPORT -->
       <div class="more-nav-section">
         <div class="more-section-title">SUPPORT</div>
-        <a href="{{ url_for('web.support_page') }}" class="more-nav-item">
-          <span class="more-item-icon">🎧</span>
+        <a href="{{ url_for('web.support_page') }}" class="more-nav-item" onclick="closeMoreSheet()">
+          <span class="more-item-icon" style="color: #93c5fd;">{{ icon('headphones', 17) }}</span>
           <div class="more-item-flex">
             <span class="more-item-label">Support Desk</span>
             <span class="more-item-sub">WhatsApp chatbot &amp; dispute form</span>
           </div>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
       </div>
 
@@ -223,12 +298,12 @@
       <div class="more-nav-section more-admin-section">
         <div class="more-section-title">ADMINISTRATION</div>
         <a href="{{ url_for('admin_dashboard') }}" class="more-nav-item">
-          <span class="more-item-icon">🛠️</span>
+          <span class="more-item-icon" style="color: #FFDD00;">{{ icon('wrench', 17) }}</span>
           <div class="more-item-flex">
             <span class="more-item-label">Admin Control Panel</span>
             <span class="more-item-sub">Manage users, transactions &amp; margins</span>
           </div>
-          <span class="more-item-chevron">›</span>
+          <span class="more-item-chevron">{{ icon('chevron-right', 16) }}</span>
         </a>
       </div>
       {% endif %}
@@ -236,7 +311,8 @@
       <!-- ACCOUNT ACTION -->
       <div class="more-nav-section more-logout-section">
         <a href="{{ url_for('auth.logout') }}" class="more-logout-btn">
-          <span>🚪</span> Log out
+          {{ icon('logout', 16) }}
+          <span>Log out</span>
         </a>
       </div>
     </div>
@@ -248,17 +324,20 @@
   <div class="user-modal-box">
     <div class="user-modal-header">
       <div style="display: flex; align-items: center; gap: 10px;">
-        <span style="font-size: 20px;">👤</span>
+        <span style="color: #FFDD00; display: inline-flex;">{{ icon('user', 19) }}</span>
         <h3 style="font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; margin: 0;">Account Profile</h3>
       </div>
-      <button type="button" class="user-modal-close" onclick="closeProfileModal()">&times;</button>
+      <button type="button" class="user-modal-close" aria-label="Close profile modal" onclick="closeProfileModal()">{{ icon('x', 18) }}</button>
     </div>
     <div class="user-modal-body">
       <div class="profile-avatar-row">
         <div class="profile-avatar-large">{{ (user.name or "U")[0]|upper }}</div>
         <div>
           <h4 style="font-family: 'Space Grotesk', sans-serif; font-size: 16px; font-weight: 700; color: #ffffff; margin: 0 0 2px;">{{ user.name or "Customer" }}</h4>
-          <span style="font-size: 12px; color: #10b981; font-weight: 600;">● Verified Customer Account</span>
+          <span style="font-size: 12px; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;">
+            <span style="width: 7px; height: 7px; border-radius: 50%; background: #10b981; display: inline-block;"></span>
+            Verified Customer Account
+          </span>
         </div>
       </div>
       <div class="profile-info-grid">
@@ -281,7 +360,10 @@
       </div>
     </div>
     <div class="user-modal-footer">
-      <a href="{{ url_for('web.fund_wallet') }}" class="user-modal-btn-primary">＋ Fund Wallet</a>
+      <a href="{{ url_for('web.fund_wallet') }}" class="user-modal-btn-primary" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+        {{ icon('plus', 15) }}
+        <span>Fund Wallet</span>
+      </a>
       <button type="button" class="user-modal-btn-secondary" onclick="closeProfileModal()">Close</button>
     </div>
   </div>
@@ -292,16 +374,19 @@
   <div class="user-modal-box">
     <div class="user-modal-header">
       <div style="display: flex; align-items: center; gap: 10px;">
-        <span style="font-size: 20px;">⚙️</span>
+        <span style="color: #FFDD00; display: inline-flex;">{{ icon('sliders', 19) }}</span>
         <h3 style="font-family: 'Space Grotesk', sans-serif; font-size: 18px; font-weight: 700; color: #ffffff; margin: 0;">Account Settings</h3>
       </div>
-      <button type="button" class="user-modal-close" onclick="closeSettingsModal()">&times;</button>
+      <button type="button" class="user-modal-close" aria-label="Close settings modal" onclick="closeSettingsModal()">{{ icon('x', 18) }}</button>
     </div>
     <div class="user-modal-body">
       <div class="settings-list">
         <div class="settings-item">
           <div>
-            <strong>🔔 Deal &amp; Price Drop Push Alerts</strong>
+            <strong style="display: inline-flex; align-items: center; gap: 6px;">
+              {{ icon('bell', 14) }}
+              <span>Deal &amp; Price Drop Push Alerts</span>
+            </strong>
             <small id="settings-push-subtext">Instant alerts on this device when networks drop prices</small>
           </div>
           <button type="button" id="settings-push-btn" onclick="togglePushFromSettings();" style="border: none; border-radius: 20px; padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; background: #27272a; color: #a1a1aa;">
@@ -327,7 +412,10 @@
             <strong>Password &amp; Access</strong>
             <small>Update your account access password</small>
           </div>
-          <a href="{{ url_for('auth.forgot_password') }}" class="settings-link-action">Reset ↗</a>
+          <a href="{{ url_for('auth.forgot_password') }}" class="settings-link-action" style="display: inline-flex; align-items: center; gap: 4px;">
+            <span>Reset</span>
+            {{ icon('arrow-up-right', 13) }}
+          </a>
         </div>
       </div>
     </div>
@@ -338,318 +426,349 @@
 </div>
 
 <script>
-  function toggleMoreSheet() {
-    var sheet = document.getElementById('site-more-sheet');
-    if (!sheet) return;
-    if (sheet.classList.contains('open')) {
-      closeMoreSheet();
-    } else {
-      openMoreSheet();
-    }
-  }
+  (function() {
+    window.toggleServicesSheet = function() {
+      var sheet = document.getElementById('site-services-sheet');
+      if (!sheet) return;
+      if (sheet.classList.contains('open')) window.closeServicesSheet();
+      else window.openServicesSheet();
+    };
 
-  function openMoreSheet() {
-    var sheet = document.getElementById('site-more-sheet');
-    var moreBtn = document.getElementById('bnav-more-btn');
-    if (sheet) {
-      sheet.classList.add('open');
-      sheet.setAttribute('aria-hidden', 'false');
-      document.body.style.overflow = 'hidden';
-    }
-    if (moreBtn) {
-      moreBtn.classList.add('active');
-      moreBtn.setAttribute('aria-expanded', 'true');
-    }
-  }
-
-  function closeMoreSheet() {
-    var sheet = document.getElementById('site-more-sheet');
-    var moreBtn = document.getElementById('bnav-more-btn');
-    if (document.activeElement && sheet && sheet.contains(document.activeElement)) {
-      document.activeElement.blur();
-    }
-    if (sheet) {
-      sheet.classList.remove('open');
-      sheet.setAttribute('aria-hidden', 'true');
-      document.body.style.overflow = '';
-    }
-    if (moreBtn) {
-      moreBtn.classList.remove('active');
-      moreBtn.setAttribute('aria-expanded', 'false');
-    }
-  }
-
-  function openProfileModal() {
-    closeMoreSheet();
-    var m = document.getElementById('user-profile-modal');
-    if (m) {
-      m.style.display = 'flex';
-      document.body.style.overflow = 'hidden';
-    }
-  }
-
-  function closeProfileModal() {
-    var m = document.getElementById('user-profile-modal');
-    if (m) {
-      m.style.display = 'none';
-      document.body.style.overflow = '';
-    }
-  }
-
-  async function syncSettingsPushUI() {
-    var btn = document.getElementById('settings-push-btn');
-    if (!btn) return;
-    try {
-      const resp = await fetch('/api/push/status');
-      const data = await resp.json();
-      if (data.user_preference_enabled && data.device_subscribed) {
-        btn.textContent = 'Active (Tap to Disable)';
-        btn.style.background = '#10b981';
-        btn.style.color = '#ffffff';
-      } else if (!data.user_preference_enabled) {
-        btn.textContent = 'Disabled (Tap to Enable)';
-        btn.style.background = '#ef4444';
-        btn.style.color = '#ffffff';
-      } else {
-        btn.textContent = 'Activate on This Device';
-        btn.style.background = '#FFDD00';
-        btn.style.color = '#090909';
+    window.openServicesSheet = function() {
+      window.closeMoreSheet();
+      var sheet = document.getElementById('site-services-sheet');
+      var btn = document.getElementById('bnav-services-btn');
+      if (sheet) {
+        sheet.classList.add('open');
+        sheet.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
       }
-    } catch (e) {
-      if (typeof isPushSubscribed === 'function') {
-        var isSub = await isPushSubscribed();
-        if (isSub) {
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+    };
+
+    window.closeServicesSheet = function() {
+      var sheet = document.getElementById('site-services-sheet');
+      var btn = document.getElementById('bnav-services-btn');
+      if (document.activeElement && sheet && sheet.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+      if (sheet) {
+        sheet.classList.remove('open');
+        sheet.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+      }
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    };
+
+    window.toggleMoreSheet = function() {
+      var sheet = document.getElementById('site-more-sheet');
+      if (!sheet) return;
+      if (sheet.classList.contains('open')) window.closeMoreSheet();
+      else window.openMoreSheet();
+    };
+
+    window.openMoreSheet = function() {
+      window.closeServicesSheet();
+      var sheet = document.getElementById('site-more-sheet');
+      var moreBtn = document.getElementById('bnav-more-btn');
+      if (sheet) {
+        sheet.classList.add('open');
+        sheet.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+      }
+      if (moreBtn) {
+        moreBtn.classList.add('active');
+        moreBtn.setAttribute('aria-expanded', 'true');
+      }
+    };
+
+    window.closeMoreSheet = function() {
+      var sheet = document.getElementById('site-more-sheet');
+      var moreBtn = document.getElementById('bnav-more-btn');
+      if (document.activeElement && sheet && sheet.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
+      if (sheet) {
+        sheet.classList.remove('open');
+        sheet.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+      }
+      if (moreBtn) {
+        moreBtn.classList.remove('active');
+        moreBtn.setAttribute('aria-expanded', 'false');
+      }
+    };
+
+    window.openProfileModal = function() {
+      window.closeMoreSheet();
+      var m = document.getElementById('user-profile-modal');
+      if (m) {
+        m.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+      }
+    };
+
+    window.closeProfileModal = function() {
+      var m = document.getElementById('user-profile-modal');
+      if (m) {
+        m.style.display = 'none';
+        document.body.style.overflow = '';
+      }
+    };
+
+    window.syncSettingsPushUI = async function() {
+      var btn = document.getElementById('settings-push-btn');
+      if (!btn) return;
+      try {
+        var resp = await fetch('/api/push/status');
+        var data = await resp.json();
+        if (data.user_preference_enabled && data.device_subscribed) {
           btn.textContent = 'Active (Tap to Disable)';
           btn.style.background = '#10b981';
           btn.style.color = '#ffffff';
+        } else if (!data.user_preference_enabled) {
+          btn.textContent = 'Disabled (Tap to Enable)';
+          btn.style.background = '#ef4444';
+          btn.style.color = '#ffffff';
         } else {
-          btn.textContent = 'Turn On';
+          btn.textContent = 'Activate on This Device';
           btn.style.background = '#FFDD00';
           btn.style.color = '#090909';
         }
-      }
-    }
-  }
-
-  async function togglePushFromSettings() {
-    var btn = document.getElementById('settings-push-btn');
-    if (!btn) return;
-    btn.disabled = true;
-    btn.textContent = 'Updating...';
-
-    try {
-      const resp = await fetch('/api/push/status');
-      const data = await resp.json();
-
-      if (data.user_preference_enabled && data.device_subscribed) {
-        await fetch('/api/push/toggle-preference', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({enabled: false})
-        });
-        if (typeof unsubscribeUserFromPush === 'function') {
-          await unsubscribeUserFromPush();
-        }
-      } else {
-        await fetch('/api/push/toggle-preference', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({enabled: true})
-        });
-        if (typeof subscribeUserToPush === 'function') {
-          await subscribeUserToPush(true);
+      } catch (e) {
+        if (typeof isPushSubscribed === 'function') {
+          var isSub = await isPushSubscribed();
+          if (isSub) {
+            btn.textContent = 'Active (Tap to Disable)';
+            btn.style.background = '#10b981';
+            btn.style.color = '#ffffff';
+          } else {
+            btn.textContent = 'Turn On';
+            btn.style.background = '#FFDD00';
+            btn.style.color = '#090909';
+          }
         }
       }
-    } catch (err) {
-      console.warn('Error toggling push preference:', err);
-    }
+    };
 
-    btn.disabled = false;
-    await syncSettingsPushUI();
+    window.togglePushFromSettings = async function() {
+      var btn = document.getElementById('settings-push-btn');
+      if (!btn) return;
+      btn.disabled = true;
+      btn.textContent = 'Updating...';
 
-    if (typeof updateDashboardPushBannerState === 'function') {
-      updateDashboardPushBannerState();
-    }
-  }
+      try {
+        var resp = await fetch('/api/push/status');
+        var data = await resp.json();
 
-  function openSettingsModal() {
-    closeMoreSheet();
-    var m = document.getElementById('user-settings-modal');
-    if (m) {
-      m.style.display = 'flex';
-      document.body.style.overflow = 'hidden';
-      syncSettingsPushUI();
-    }
-  }
-
-  function closeSettingsModal() {
-    var m = document.getElementById('user-settings-modal');
-    if (m) {
-      m.style.display = 'none';
-      document.body.style.overflow = '';
-    }
-  }
-
-  document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape') {
-      closeMoreSheet();
-      closeProfileModal();
-      closeSettingsModal();
-    }
-  });
-
-  // --- IN-APP NOTIFICATIONS & AUDIO CHIME ---
-  function playSuccessChime() {
-    try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      const ctx = new AudioContext();
-      if (ctx.state === 'suspended') {
-        ctx.resume();
-      }
-      const now = ctx.currentTime;
-
-      // Tone 1: C6 (1046.5 Hz)
-      const osc1 = ctx.createOscillator();
-      const gain1 = ctx.createGain();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(1046.5, now);
-      gain1.gain.setValueAtTime(0, now);
-      gain1.gain.linearRampToValueAtTime(0.22, now + 0.03);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-      osc1.connect(gain1);
-      gain1.connect(ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.33);
-
-      // Tone 2: G6 (1567.98 Hz)
-      const osc2 = ctx.createOscillator();
-      const gain2 = ctx.createGain();
-      osc2.type = 'triangle';
-      osc2.frequency.setValueAtTime(1567.98, now + 0.11);
-      gain2.gain.setValueAtTime(0, now + 0.11);
-      gain2.gain.linearRampToValueAtTime(0.28, now + 0.14);
-      gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
-      osc2.connect(gain2);
-      gain2.connect(ctx.destination);
-      osc2.start(now + 0.11);
-      osc2.stop(now + 0.53);
-    } catch (e) {
-      // Audio not supported / allowed; fail silently
-    }
-  }
-  window.playSuccessChime = playSuccessChime;
-
-  async function loadUserNotifications() {
-    try {
-      const resp = await fetch('/api/notifications');
-      if (!resp.ok) return;
-      const data = await resp.json();
-      const badge = document.getElementById('nav-notif-count');
-      const list = document.getElementById('nav-notif-list');
-
-      if (badge) {
-        if (data.unread_count > 0) {
-          badge.textContent = data.unread_count > 9 ? '9+' : data.unread_count;
-          badge.style.display = 'block';
+        if (data.user_preference_enabled && data.device_subscribed) {
+          await fetch('/api/push/toggle-preference', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({enabled: false})
+          });
+          if (typeof unsubscribeUserFromPush === 'function') {
+            await unsubscribeUserFromPush();
+          }
         } else {
-          badge.style.display = 'none';
+          await fetch('/api/push/toggle-preference', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({enabled: true})
+          });
+          if (typeof subscribeUserToPush === 'function') {
+            await subscribeUserToPush(true);
+          }
         }
+      } catch (err) {
+        console.warn('Error toggling push preference:', err);
       }
 
-      if (list) {
-        if (!data.notifications || data.notifications.length === 0) {
-          list.innerHTML = '<div style="text-align: center; padding: 28px 16px; color: #a1a1aa; font-size: 12px;"><span style="font-size:24px; display:block; margin-bottom:4px;">✨</span>All caught up! No notifications yet.</div>';
-          return;
+      btn.disabled = false;
+      await window.syncSettingsPushUI();
+
+      if (typeof updateDashboardPushBannerState === 'function') {
+        updateDashboardPushBannerState();
+      }
+    };
+
+    window.openSettingsModal = function() {
+      window.closeMoreSheet();
+      var m = document.getElementById('user-settings-modal');
+      if (m) {
+        m.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+        window.syncSettingsPushUI();
+      }
+    };
+
+    window.closeSettingsModal = function() {
+      var m = document.getElementById('user-settings-modal');
+      if (m) {
+        m.style.display = 'none';
+        document.body.style.overflow = '';
+      }
+    };
+
+    if (!window.__wajNavEscBound) {
+      window.__wajNavEscBound = true;
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+          window.closeServicesSheet();
+          window.closeMoreSheet();
+          window.closeProfileModal();
+          window.closeSettingsModal();
+          if (typeof window.wajCloseConfirmModal === 'function') window.wajCloseConfirmModal();
+        }
+      });
+    }
+
+    window.playSuccessChime = function() {
+      try {
+        var AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        var ctx = new AudioCtx();
+        if (ctx.state === 'suspended') ctx.resume();
+        var now = ctx.currentTime;
+
+        var osc1 = ctx.createOscillator();
+        var gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(1046.5, now);
+        gain1.gain.setValueAtTime(0, now);
+        gain1.gain.linearRampToValueAtTime(0.22, now + 0.03);
+        gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc1.connect(gain1);
+        gain1.connect(ctx.destination);
+        osc1.start(now);
+        osc1.stop(now + 0.33);
+
+        var osc2 = ctx.createOscillator();
+        var gain2 = ctx.createGain();
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(1567.98, now + 0.11);
+        gain2.gain.setValueAtTime(0, now + 0.11);
+        gain2.gain.linearRampToValueAtTime(0.28, now + 0.14);
+        gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.start(now + 0.11);
+        osc2.stop(now + 0.53);
+      } catch (e) {}
+    };
+
+    window.loadUserNotifications = async function() {
+      try {
+        var resp = await fetch('/api/notifications');
+        if (!resp.ok) return;
+        var data = await resp.json();
+        var badge = document.getElementById('nav-notif-count');
+        var list = document.getElementById('nav-notif-list');
+
+        if (badge) {
+          if (data.unread_count > 0) {
+            badge.textContent = data.unread_count > 9 ? '9+' : data.unread_count;
+            badge.style.display = 'block';
+          } else {
+            badge.style.display = 'none';
+          }
         }
 
-        const icons = {
-          'WALLET_CREDIT': '💰',
-          'PURCHASE_SUCCESS': '⚡',
-          'REFERRAL_BONUS': '🎁',
-          'DEAL_ALERT': '🔥',
-          'SYSTEM': 'ℹ️'
-        };
+        if (list) {
+          if (!data.notifications || data.notifications.length === 0) {
+            var emptyIcon = typeof window.wajSvg === 'function' ? window.wajSvg('sparkles', 22) : '';
+            list.innerHTML = '<div style="text-align: center; padding: 28px 16px; color: #a1a1aa; font-size: 12px;"><span style="display:inline-flex; margin-bottom:6px; color:#eab308;">' + emptyIcon + '</span><br>All caught up! No notifications yet.</div>';
+            return;
+          }
 
-        list.innerHTML = data.notifications.map(n => {
-          const icon = icons[n.type] || '🔔';
-          const bg = n.is_read ? '#ffffff' : '#fefce8';
-          const dot = n.is_read ? '' : '<span style="width:7px; height:7px; border-radius:50%; background:#eab308; display:inline-block; margin-left:6px;"></span>';
-          const target = n.link_url || '#';
-          return `
-            <div onclick="clickNotification(${n.id}, '${target}')" style="padding: 10px 14px; border-bottom: 1px solid #f4f4f5; background: ${bg}; cursor: pointer; transition: background 0.15s ease; display: flex; gap: 10px; align-items: flex-start;">
-              <span style="font-size: 18px; line-height: 1.2;">${icon}</span>
-              <div style="flex: 1; min-width: 0;">
-                <div style="font-size: 12px; font-weight: 700; color: #09090b; display: flex; align-items: center; justify-content: space-between;">
-                  <span>${n.title}${dot}</span>
-                  <span style="font-size: 10px; color: #a1a1aa; font-weight: 400;">${n.created_at}</span>
-                </div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 2px; line-height: 1.35; word-break: break-word;">${n.message}</div>
-              </div>
-            </div>
-          `;
-        }).join('');
+          var iconNames = {
+            'WALLET_CREDIT': 'wallet',
+            'PURCHASE_SUCCESS': 'zap',
+            'REFERRAL_BONUS': 'gift',
+            'DEAL_ALERT': 'flame',
+            'SYSTEM': 'bell'
+          };
+
+          list.innerHTML = data.notifications.map(function(n) {
+            var iconName = iconNames[n.type] || 'bell';
+            var iconSvg = typeof window.wajSvg === 'function' ? window.wajSvg(iconName, 16) : '';
+            var bg = n.is_read ? '#ffffff' : '#fefce8';
+            var dot = n.is_read ? '' : '<span style="width:7px; height:7px; border-radius:50%; background:#eab308; display:inline-block; margin-left:6px;"></span>';
+            var target = n.link_url || '#';
+            return (
+              '<div onclick="clickNotification(' + n.id + ', \'' + target + '\')" style="padding: 10px 14px; border-bottom: 1px solid #f4f4f5; background: ' + bg + '; cursor: pointer; transition: background 0.15s ease; display: flex; gap: 10px; align-items: flex-start;">' +
+                '<span style="width: 30px; height: 30px; border-radius: 8px; background: #f4f4f5; color: #09090b; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">' + iconSvg + '</span>' +
+                '<div style="flex: 1; min-width: 0;">' +
+                  '<div style="font-size: 12px; font-weight: 700; color: #09090b; display: flex; align-items: center; justify-content: space-between; gap: 6px;">' +
+                    '<span>' + n.title + dot + '</span>' +
+                    '<span style="font-size: 10px; color: #a1a1aa; font-weight: 400; white-space: nowrap;">' + n.created_at + '</span>' +
+                  '</div>' +
+                  '<div style="font-size: 11px; color: #64748b; margin-top: 2px; line-height: 1.35; word-break: break-word;">' + n.message + '</div>' +
+                '</div>' +
+              '</div>'
+            );
+          }).join('');
+        }
+      } catch (err) {
+        console.warn('Error loading notifications:', err);
       }
-    } catch (err) {
-      console.warn('Error loading notifications:', err);
-    }
-  }
+    };
 
-  function toggleNotificationMenu(e) {
-    if (e) e.stopPropagation();
-    const box = document.getElementById('nav-notif-box');
-    if (!box) return;
-    if (box.style.display === 'none') {
-      box.style.display = 'block';
-      loadUserNotifications();
-    } else {
-      box.style.display = 'none';
-    }
-  }
-
-  async function clickNotification(id, url) {
-    try {
-      await fetch(`/api/notifications/read/${id}`, { method: 'POST' });
-    } catch (e) {}
-    if (url && url !== '#' && url !== 'None') {
-      if (typeof window.navigateClientPage === 'function') window.navigateClientPage(url);
-      else window.location.href = url;
-    } else {
-      loadUserNotifications();
-    }
-  }
-
-  async function markAllNotificationsAsRead() {
-    try {
-      await fetch('/api/notifications/read-all', { method: 'POST' });
-      loadUserNotifications();
-    } catch (e) {}
-  }
-
-  if (!window.__wajNotificationDismissBound) {
-    window.__wajNotificationDismissBound = true;
-    document.addEventListener('click', function(e) {
-      const container = document.querySelector('.nav-notif-container');
-      const box = document.getElementById('nav-notif-box');
-      if (box && box.style.display === 'block' && container && !container.contains(e.target)) {
+    window.toggleNotificationMenu = function(e) {
+      if (e) e.stopPropagation();
+      var box = document.getElementById('nav-notif-box');
+      if (!box) return;
+      if (box.style.display === 'none') {
+        box.style.display = 'block';
+        window.loadUserNotifications();
+      } else {
         box.style.display = 'none';
       }
-    });
-  }
+    };
 
-  let _wajNotifDebounce = null;
-  function scheduleLoadUserNotifications() {
-    clearTimeout(_wajNotifDebounce);
-    _wajNotifDebounce = setTimeout(() => {
-      if (typeof loadUserNotifications === 'function') loadUserNotifications();
-    }, 350);
-  }
+    window.clickNotification = async function(id, url) {
+      try {
+        await fetch('/api/notifications/read/' + id, { method: 'POST' });
+      } catch (e) {}
+      if (url && url !== '#' && url !== 'None') {
+        if (typeof window.navigateClientPage === 'function') window.navigateClientPage(url);
+        else window.location.href = url;
+      } else {
+        window.loadUserNotifications();
+      }
+    };
 
-  if (!window.__wajNotificationPageReadyBound) {
-    window.__wajNotificationPageReadyBound = true;
-    document.addEventListener('waj:page-ready', () => {
-      scheduleLoadUserNotifications();
-    });
-  }
-  window.addEventListener('load', () => scheduleLoadUserNotifications(), { once: true });
+    window.markAllNotificationsAsRead = async function() {
+      try {
+        await fetch('/api/notifications/read-all', { method: 'POST' });
+        window.loadUserNotifications();
+      } catch (e) {}
+    };
+
+    if (!window.__wajNotificationDismissBound) {
+      window.__wajNotificationDismissBound = true;
+      document.addEventListener('click', function(e) {
+        var container = document.querySelector('.nav-notif-container');
+        var box = document.getElementById('nav-notif-box');
+        if (box && box.style.display === 'block' && container && !container.contains(e.target)) {
+          box.style.display = 'none';
+        }
+      });
+    }
+
+    var _wajNotifDebounce = null;
+    function scheduleLoadUserNotifications() {
+      clearTimeout(_wajNotifDebounce);
+      _wajNotifDebounce = setTimeout(function() {
+        if (typeof window.loadUserNotifications === 'function') window.loadUserNotifications();
+      }, 250);
+    }
+
+    if (!window.__wajNotificationPageReadyBound) {
+      window.__wajNotificationPageReadyBound = true;
+      document.addEventListener('waj:page-ready', scheduleLoadUserNotifications);
+    }
+    window.addEventListener('load', scheduleLoadUserNotifications, { once: true });
+    scheduleLoadUserNotifications();
+  })();
 </script>

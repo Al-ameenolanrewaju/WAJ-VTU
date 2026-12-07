@@ -1,4 +1,5 @@
 {% extends "admin/base.html" %}
+{% from "web/_icons.html" import icon %}
 
 {% block title %}Transactions Ledger{% endblock %}
 
@@ -13,7 +14,7 @@
 {% endblock %}
 
 {% block content %}
-<h2>💳 System Transaction Ledger</h2>
+<h2 style="display:flex; align-items:center; gap:8px;">{{ icon('card', 20) }} System Transaction Ledger</h2>
 <br>
 <table>
     <thead>

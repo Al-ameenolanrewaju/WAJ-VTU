@@ -1,9 +1,22 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
+{% block title %}Fund Wallet | WAJ VTU{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
 {% include "web/_header.html" %}
+
 <main class="page-shell">
-  <div class="page-heading"><div><h1>Fund your wallet</h1><p>Add money securely with Paystack and use it across every service.</p></div><a class="page-back" href="{{ url_for('web.dashboard') }}">Back to dashboard</a></div>
+  <div class="page-heading">
+    <div>
+      <h1>Fund Your Wallet</h1>
+      <p>Add money securely with Paystack and use it across every service.</p>
+    </div>
+    <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
+      {{ icon('arrow-left', 14) }}
+      <span>Back to dashboard</span>
+    </a>
+  </div>
+
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="flash-wrap">
@@ -13,19 +26,81 @@
       </div>
     {% endif %}
   {% endwith %}
-  <div class="form-card" style="max-width:560px;">
-    <p style="font-size:13px; color:var(--slate); margin-bottom:14px;">
-      Enter the amount you want to add. You will be redirected to secure Paystack checkout.
-    </p>
 
-    <form method="POST" action="{{ url_for('web.fund_wallet') }}" onsubmit="const button = this.querySelector('button[type=submit]'); button.disabled = true; button.textContent = 'Opening Paystack...';">
-      <input name="amount" type="number" min="100" step="0.01" placeholder="Amount (NGN)" required>
-      <button type="submit" class="btn-primary" style="width:100%;">Continue to Paystack</button>
+  <div class="form-card" style="max-width: 580px; margin: 0 auto;">
+    <form method="POST" action="{{ url_for('web.fund_wallet') }}" id="fund-wallet-form">
+      <label for="fund-amount-input">Select or Enter Amount (₦)</label>
+      <div class="quick-chips" id="fund-quick-chips">
+        <button type="button" class="quick-chip" data-amt="500">₦500</button>
+        <button type="button" class="quick-chip" data-amt="1000">₦1,000</button>
+        <button type="button" class="quick-chip" data-amt="2000">₦2,000</button>
+        <button type="button" class="quick-chip" data-amt="5000">₦5,000</button>
+        <button type="button" class="quick-chip" data-amt="10000">₦10,000</button>
+      </div>
+
+      <input id="fund-amount-input" name="amount" type="number" inputmode="numeric" min="100" step="0.01" placeholder="Enter amount in NGN (min ₦100)" required style="font-size: 16px; font-weight: 700;">
+
+      <div class="balance-calc-card" id="fund-balance-card">
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Current Balance:</span>
+          <strong>₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Deposit Amount:</span>
+          <strong id="fund-calc-deposit">₦0.00</strong>
+        </div>
+        <div class="balance-calc-row" style="border-top: 1px dashed #e4e4e7; margin-top: 4px; padding-top: 6px;">
+          <span style="font-weight: 700;">Balance After Funding:</span>
+          <strong id="fund-calc-after" style="color: #16a34a; font-size: 14px;">₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-primary" style="width: 100%; padding: 14px; font-size: 15px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+        {{ icon('lock', 15) }}
+        <span>Continue to Paystack</span>
+      </button>
     </form>
 
-    <p style="font-size:11px; color:var(--slate-light); margin-top:14px;">
-      Paystack fees are included in the checkout amount. Your wallet receives the requested funding amount.
-    </p>
+    <div style="display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 10px 12px; background: #fafaf9; border: 1px solid var(--border); border-radius: 10px; font-size: 12px; color: var(--slate);">
+      <span style="color: #16a34a; flex-shrink: 0; margin-top: 1px;">{{ icon('shield-check', 15) }}</span>
+      <span>Paystack fees are shown clearly on checkout. Your wallet receives the exact requested funding amount immediately after confirmation.</span>
+    </div>
   </div>
 </main>
+
+<script>
+  (function() {
+    var currentBalance = {{ user.wallet_balance|float }};
+    var input = document.getElementById('fund-amount-input');
+    var depositEl = document.getElementById('fund-calc-deposit');
+    var afterEl = document.getElementById('fund-calc-after');
+    var card = document.getElementById('fund-balance-card');
+
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function updatePreview(val) {
+      var amt = Math.max(0, parseFloat(val) || 0);
+      if (depositEl) depositEl.textContent = '₦' + formatMoney(amt);
+      if (afterEl) afterEl.textContent = '₦' + formatMoney(currentBalance + amt);
+      if (card) card.classList.toggle('sufficient', amt >= 100);
+      document.querySelectorAll('#fund-quick-chips .quick-chip').forEach(function(c) {
+        c.classList.toggle('active', parseFloat(c.getAttribute('data-amt')) === amt);
+      });
+    }
+
+    if (input) input.addEventListener('input', function() { updatePreview(this.value); });
+    document.querySelectorAll('#fund-quick-chips .quick-chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        var amt = chip.getAttribute('data-amt');
+        if (input) {
+          input.value = amt;
+          updatePreview(amt);
+        }
+        if (navigator.vibrate) navigator.vibrate(15);
+      });
+    });
+  })();
+</script>
 {% endblock %}

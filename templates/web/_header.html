@@ -1,14 +1,18 @@
+{% from "web/_icons.html" import icon %}
 <div class="subpage-wallet-banner">
   <div class="swb-container">
     <div class="swb-left">
-      <div class="swb-icon">💼</div>
+      <div class="swb-icon" style="color: #b45309;">{{ icon('wallet', 18) }}</div>
       <div>
         <span class="swb-label">Available Balance</span>
         <div class="swb-amount"><span>₦</span>{{ "{:,.2f}".format(user.wallet_balance if user else 0) }}</div>
       </div>
     </div>
     <div class="swb-right">
-      <a class="swb-fund-btn" href="{{ url_for('web.fund_wallet') }}">＋ Add Money</a>
+      <a class="swb-fund-btn" href="{{ url_for('web.fund_wallet') }}" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+        {{ icon('plus', 15) }}
+        <span>Add Money</span>
+      </a>
       <a class="swb-link" href="{{ url_for('web.transactions_page') }}">History</a>
     </div>
   </div>

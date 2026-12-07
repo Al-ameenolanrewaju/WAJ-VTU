@@ -1,13 +1,28 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
+{% block title %}Electricity Bill | WAJ VTU{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
 {% include "web/_header.html" %}
+
 <main class="page-shell">
-  <div class="page-heading"><div><h1>Electricity bill</h1><p>Pay your power bill securely and get your token instantly.</p></div><a class="page-back" href="{{ url_for('web.dashboard') }}">Back to dashboard</a></div>
-  <div class="form-card">
-    <form method="POST" action="{{ url_for('web.electricity_page') }}">
-      <label>Distribution company</label>
-      <select name="disco">
+  <div class="page-heading">
+    <div>
+      <h1>Electricity Bill</h1>
+      <p>Verify your meter number and pay your power bill to get your token instantly.</p>
+    </div>
+    <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
+      {{ icon('arrow-left', 14) }}
+      <span>Back to dashboard</span>
+    </a>
+  </div>
+
+  <div class="form-card" style="max-width: 620px; margin: 0 auto;">
+    <form method="POST" action="{{ url_for('web.electricity_page') }}" id="electricity-form">
+      <label for="disco-select">Distribution Company (DISCO)</label>
+      {% set pre_disco = request.args.get('disco', 'IE')|upper %}
+      {% set pre_mtype = request.args.get('meter_type', 'PREPAID')|upper %}
+      <select name="disco" id="disco-select">
         {% for code, label in [
           ("IE", "Ikeja Electric"),
           ("EKEDC", "Eko Electric"),
@@ -22,22 +37,256 @@
           ("YOLA", "Yola Electric"),
           ("ABEDC", "Aba Electric")
         ] %}
-        <option value="{{ code }}">{{ label }}</option>
+        <option value="{{ code }}" {{ 'selected' if code == pre_disco else '' }}>{{ label }}</option>
         {% endfor %}
       </select>
-      <label>Meter type</label><select name="meter_type">
-        <option value="PREPAID">Prepaid</option>
-        <option value="POSTPAID">Postpaid</option>
+
+      <label>Meter Type</label>
+      <input type="hidden" name="meter_type" id="meter-type-input" value="{{ pre_mtype if pre_mtype in ['PREPAID', 'POSTPAID'] else 'PREPAID' }}">
+      <div class="meter-toggle" id="meter-type-toggle">
+        <button type="button" class="meter-toggle-btn {{ 'active' if pre_mtype != 'POSTPAID' else '' }}" data-type="PREPAID">Prepaid</button>
+        <button type="button" class="meter-toggle-btn {{ 'active' if pre_mtype == 'POSTPAID' else '' }}" data-type="POSTPAID">Postpaid</button>
+      </div>
+
+      <label for="meter-number-input">Meter Number</label>
+      {% if saved_services %}
+      <select id="electricity-saved-select" style="margin-bottom: 10px; font-size: 13px; color: #52525b; background: #fafaf9;">
+        <option value="">Use a saved meter...</option>
+        {% for saved in saved_services %}
+        <option value="{{ saved.identifier }}" data-disco="{{ saved.provider or '' }}" data-mtype="{{ saved.meter_type or '' }}">{{ saved.label or saved.identifier }} ({{ saved.identifier }})</option>
+        {% endfor %}
       </select>
-      <label>Meter number</label>
-      {% if saved_services %}<select onchange="document.querySelector('[name=meter_number]').value=this.value"><option value="">Use a saved meter</option>{% for saved in saved_services %}<option value="{{ saved.identifier }}">{{ saved.label }}</option>{% endfor %}</select>{% endif %}
-      <input name="meter_number" placeholder="Enter meter number" required>
-      <label>Payment amount</label>
-      <input name="amount" type="number" min="100" step="0.01" placeholder="Amount in NGN" required>
-      <label><input type="checkbox" name="save_service"> Save this meter for next time</label>
-      <input name="save_label" placeholder="Label (optional)">
-      <button type="submit">Pay Bill</button>
+      {% endif %}
+
+      <div class="verify-input-row">
+        <input id="meter-number-input" name="meter_number" type="text" inputmode="numeric" value="{{ request.args.get('meter', '') }}" placeholder="Enter meter number" required>
+        <button type="button" class="verify-btn" id="verify-meter-btn">
+          {{ icon('search', 14) }}
+          <span>Verify</span>
+        </button>
+      </div>
+      <div class="verify-status" id="meter-verify-status"></div>
+
+      <label for="elec-amount-input">Payment Amount (₦)</label>
+      <div class="quick-chips" id="elec-quick-chips">
+        <button type="button" class="quick-chip" data-amt="1000">₦1,000</button>
+        <button type="button" class="quick-chip" data-amt="2000">₦2,000</button>
+        <button type="button" class="quick-chip" data-amt="5000">₦5,000</button>
+        <button type="button" class="quick-chip" data-amt="10000">₦10,000</button>
+        <button type="button" class="quick-chip" data-amt="20000">₦20,000</button>
+      </div>
+
+      <input id="elec-amount-input" name="amount" type="number" inputmode="numeric" min="100" step="0.01" placeholder="Enter amount (min ₦100)" required style="font-size: 16px; font-weight: 700;">
+
+      <div class="balance-calc-card" id="elec-balance-card">
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Wallet Balance:</span>
+          <strong>₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div class="balance-calc-row">
+          <span style="color: #71717a;">Bill Amount:</span>
+          <strong id="elec-calc-cost">₦0.00</strong>
+        </div>
+        <div class="balance-calc-row" style="border-top: 1px dashed #e4e4e7; margin-top: 4px; padding-top: 6px;">
+          <span style="font-weight: 700;" id="elec-status-label">Balance After Payment:</span>
+          <strong id="elec-calc-remaining" style="color: #16a34a; font-size: 14px;">₦{{ "{:,.2f}".format(user.wallet_balance) }}</strong>
+        </div>
+        <div id="elec-insufficient-msg" style="display: none; margin-top: 8px; color: #dc2626; font-size: 12px; font-weight: 600; align-items: center; gap: 6px;">
+          {{ icon('alert', 14) }}
+          <span>Insufficient balance. <a href="{{ url_for('web.fund_wallet') }}" style="color: #dc2626; text-decoration: underline; font-weight: 800;">Fund your wallet</a> to continue.</span>
+        </div>
+      </div>
+
+      <div style="margin-bottom: 16px;">
+        <label class="checkbox-row">
+          <input type="checkbox" name="save_service" id="elec-save-cb">
+          <span>Save this meter for next time</span>
+        </label>
+        <input name="save_label" id="elec-save-label" placeholder="Label (optional, e.g. Home Meter)" style="display: none; margin-top: 4px; font-size: 13px;">
+      </div>
+
+      <button type="submit" id="elec-submit-btn" style="padding: 14px; font-size: 15px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+        {{ icon('zap', 16) }}
+        <span id="elec-submit-text">Pay Electricity Bill</span>
+      </button>
     </form>
   </div>
 </main>
+
+<script>
+  (function() {
+    var userBalance = {{ user.wallet_balance|float }};
+    var verifiedName = '';
+
+    function formatMoney(val) {
+      return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    var discoSelect = document.getElementById('disco-select');
+    var mtypeInput = document.getElementById('meter-type-input');
+    var meterInput = document.getElementById('meter-number-input');
+    var verifyBtn = document.getElementById('verify-meter-btn');
+    var verifyStatus = document.getElementById('meter-verify-status');
+    var savedSelect = document.getElementById('electricity-saved-select');
+    var amountInput = document.getElementById('elec-amount-input');
+    var saveCb = document.getElementById('elec-save-cb');
+    var saveLabel = document.getElementById('elec-save-label');
+
+    document.querySelectorAll('#meter-type-toggle .meter-toggle-btn').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        var t = btn.getAttribute('data-type');
+        if (mtypeInput) mtypeInput.value = t;
+        document.querySelectorAll('#meter-type-toggle .meter-toggle-btn').forEach(function(b) {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
+
+    async function verifyMeter() {
+      var disco = discoSelect ? discoSelect.value : '';
+      var meter = (meterInput ? meterInput.value : '').trim();
+      var mtype = mtypeInput ? mtypeInput.value : 'PREPAID';
+      if (!meter || meter.length < 6) {
+        if (typeof window.wajToast === 'function') window.wajToast('Enter a valid meter number first.', 'error');
+        return;
+      }
+      if (verifyBtn) verifyBtn.disabled = true;
+      if (verifyStatus) {
+        verifyStatus.className = 'verify-status loading';
+        verifyStatus.innerHTML = '<span>Verifying meter with ' + disco + '...</span>';
+      }
+      try {
+        var url = '/verify/meter?disco=' + encodeURIComponent(disco) + '&meter_number=' + encodeURIComponent(meter) + '&meter_type=' + encodeURIComponent(mtype);
+        var res = await fetch(url);
+        var data = await res.json();
+        if (data.valid) {
+          verifiedName = data.name || 'Verified Customer';
+          verifyStatus.className = 'verify-status valid';
+          verifyStatus.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('check-circle', 15) : '') + '<span>Customer: <strong>' + verifiedName + '</strong></span>';
+        } else {
+          verifiedName = '';
+          verifyStatus.className = 'verify-status invalid';
+          verifyStatus.innerHTML = (typeof window.wajSvg === 'function' ? window.wajSvg('alert', 15) : '') + '<span>' + (data.name || 'Could not verify meter number.') + '</span>';
+        }
+      } catch (e) {
+        verifyStatus.className = 'verify-status invalid';
+        verifyStatus.textContent = 'Meter verification failed. Please check the meter number and DISCO.';
+      } finally {
+        if (verifyBtn) verifyBtn.disabled = false;
+      }
+    }
+
+    if (verifyBtn) verifyBtn.addEventListener('click', verifyMeter);
+
+    if (savedSelect) {
+      savedSelect.addEventListener('change', function() {
+        var opt = this.options[this.selectedIndex];
+        if (this.value && meterInput) {
+          meterInput.value = this.value;
+          var d = opt ? opt.getAttribute('data-disco') : '';
+          var mt = opt ? opt.getAttribute('data-mtype') : '';
+          if (d && discoSelect) discoSelect.value = d;
+          if (mt && mtypeInput) {
+            mtypeInput.value = mt;
+            document.querySelectorAll('#meter-type-toggle .meter-toggle-btn').forEach(function(b) {
+              b.classList.toggle('active', b.getAttribute('data-type') === mt);
+            });
+          }
+          verifyMeter();
+        }
+      });
+    }
+
+    function updateBalance(val) {
+      var amt = parseFloat(val) || 0;
+      var costEl = document.getElementById('elec-calc-cost');
+      var remEl = document.getElementById('elec-calc-remaining');
+      var card = document.getElementById('elec-balance-card');
+      var label = document.getElementById('elec-status-label');
+      var err = document.getElementById('elec-insufficient-msg');
+      var btn = document.getElementById('elec-submit-btn');
+      var btnText = document.getElementById('elec-submit-text');
+
+      if (costEl) costEl.textContent = '₦' + formatMoney(amt);
+      document.querySelectorAll('#elec-quick-chips .quick-chip').forEach(function(c) {
+        c.classList.toggle('active', parseFloat(c.getAttribute('data-amt')) === amt);
+      });
+
+      if (amt > 0) {
+        var rem = userBalance - amt;
+        if (rem < 0) {
+          card.classList.add('insufficient');
+          card.classList.remove('sufficient');
+          label.textContent = 'Shortfall:';
+          remEl.style.color = '#dc2626';
+          remEl.textContent = '-₦' + formatMoney(Math.abs(rem));
+          err.style.display = 'flex';
+          btn.disabled = true;
+          btn.style.opacity = '0.6';
+          if (btnText) btnText.textContent = 'Insufficient Wallet Balance';
+        } else {
+          card.classList.add('sufficient');
+          card.classList.remove('insufficient');
+          label.textContent = 'Balance After:';
+          remEl.style.color = '#16a34a';
+          remEl.textContent = '₦' + formatMoney(rem);
+          err.style.display = 'none';
+          btn.disabled = false;
+          btn.style.opacity = '1';
+          if (btnText) btnText.textContent = 'Pay Electricity Bill';
+        }
+      } else {
+        card.classList.remove('insufficient', 'sufficient');
+        label.textContent = 'Balance After Payment:';
+        remEl.style.color = '#16a34a';
+        remEl.textContent = '₦' + formatMoney(userBalance);
+        err.style.display = 'none';
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        if (btnText) btnText.textContent = 'Pay Electricity Bill';
+      }
+    }
+
+    if (amountInput) amountInput.addEventListener('input', function() { updateBalance(this.value); });
+    document.querySelectorAll('#elec-quick-chips .quick-chip').forEach(function(chip) {
+      chip.addEventListener('click', function() {
+        var amt = chip.getAttribute('data-amt');
+        if (amountInput) {
+          amountInput.value = amt;
+          updateBalance(amt);
+        }
+        if (navigator.vibrate) navigator.vibrate(15);
+      });
+    });
+    if (saveCb && saveLabel) {
+      saveCb.addEventListener('change', function() {
+        saveLabel.style.display = this.checked ? 'block' : 'none';
+      });
+    }
+
+    var form = document.getElementById('electricity-form');
+    if (form) {
+      form.addEventListener('submit', function(e) {
+        if (form.dataset.confirmed === 'true') return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var amt = parseFloat(amountInput ? amountInput.value : 0) || 0;
+        var discoText = discoSelect ? discoSelect.options[discoSelect.selectedIndex].text : '';
+        var rows = [
+          { label: 'DISCO', value: discoText },
+          { label: 'Meter Type', value: mtypeInput ? mtypeInput.value : 'PREPAID' },
+          { label: 'Meter Number', value: meterInput ? meterInput.value.trim() : '' }
+        ];
+        if (verifiedName) rows.push({ label: 'Customer Name', value: verifiedName });
+        rows.push({ label: 'Amount', value: '₦' + formatMoney(amt) });
+        rows.push({ label: 'Balance After', value: '₦' + formatMoney(Math.max(0, userBalance - amt)) });
+        window.wajOpenConfirmModal('Confirm Electricity Payment', rows, function() {
+          form.dataset.confirmed = 'true';
+          if (typeof form.requestSubmit === 'function') form.requestSubmit();
+          else form.submit();
+        });
+      });
+    }
+  })();
+</script>
 {% endblock %}

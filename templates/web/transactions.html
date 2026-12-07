@@ -1,9 +1,11 @@
 {% extends "web/base.html" %}
+{% from "web/_icons.html" import icon %}
 {% block title %}Transactions | WAJ VTU{% endblock %}
 {% block body_class %}dashboard-page{% endblock %}
 {% block content %}
 {% include "web/_service_nav.html" %}
 {% include "web/_header.html" %}
+{% include "web/_receipt_modal.html" %}
 
 <main class="page-shell">
   <div class="page-heading">
@@ -11,13 +13,31 @@
       <h1>Transactions History</h1>
       <p>A full, verifiable record of all your wallet funding and service purchases.</p>
     </div>
-    <a class="page-back" href="{{ url_for('web.dashboard') }}">← Back to Dashboard</a>
+    <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
+      {{ icon('arrow-left', 14) }}
+      <span>Back to Dashboard</span>
+    </a>
   </div>
+
+  {% if transactions %}
+  <div class="tx-filters">
+    <div class="tx-search-box">
+      {{ icon('search', 15) }}
+      <input type="search" id="tx-search-input" placeholder="Search reference, recipient, or description..." aria-label="Search transactions">
+    </div>
+    <div class="tx-filter-pills" role="group" aria-label="Filter by status">
+      <button type="button" class="tx-filter-pill active" data-status="ALL">All</button>
+      <button type="button" class="tx-filter-pill" data-status="SUCCESS">Success</button>
+      <button type="button" class="tx-filter-pill" data-status="PENDING">Pending</button>
+      <button type="button" class="tx-filter-pill" data-status="FAILED">Failed</button>
+    </div>
+  </div>
+  {% endif %}
 
   <div class="transactions-container">
     {% if transactions %}
     <div class="table-responsive">
-      <table class="modern-table">
+      <table class="modern-table" id="tx-history-table">
         <thead>
           <tr>
             <th>Service</th>
@@ -30,15 +50,25 @@
         </thead>
         <tbody>
           {% for tx in transactions %}
-          <tr>
+          <tr class="tx-row"
+              data-status="{{ tx.status|upper }}"
+              data-search="{{ (tx.reference ~ ' ' ~ (tx.recipient or '') ~ ' ' ~ (tx.description or '') ~ ' ' ~ tx.type)|lower }}">
             <td>
               <div class="tx-cell-service">
-                <span class="tx-type-icon icon-{{ tx.type|lower if tx.type|lower in ['data','airtime','electric','tv'] else 'more' }}">
-                  {% if tx.type == 'DATA' %}📶{% elif tx.type == 'AIRTIME' %}📱{% elif tx.type == 'ELECTRICITY' %}⚡{% elif tx.type == 'CABLE' %}📺{% elif tx.type == 'BETTING' %}🎯{% elif tx.type == 'EDU' %}🎓{% elif tx.type == 'DEPOSIT' %}＋{% else %}•••{% endif %}
+                <span class="tx-type-icon icon-{{ 'electric' if tx.type == 'ELECTRICITY' else ('tv' if tx.type == 'CABLE' else (tx.type|lower if tx.type|lower in ['data','airtime'] else 'more')) }}" style="color: #09090b;">
+                  {% if tx.type == 'DATA' %}{{ icon('wifi', 15) }}
+                  {% elif tx.type == 'AIRTIME' %}{{ icon('phone', 15) }}
+                  {% elif tx.type == 'ELECTRICITY' %}{{ icon('zap', 15) }}
+                  {% elif tx.type == 'CABLE' %}{{ icon('tv', 15) }}
+                  {% elif tx.type == 'BETTING' %}{{ icon('target', 15) }}
+                  {% elif tx.type == 'EDU' %}{{ icon('graduation', 15) }}
+                  {% elif tx.type == 'DEPOSIT' %}{{ icon('plus', 15) }}
+                  {% else %}{{ icon('more', 15) }}{% endif %}
                 </span>
                 <div>
                   <strong>{{ tx.type|title }}</strong>
                   {% if tx.recipient %}<small class="tx-recipient-text">{{ tx.recipient }}</small>{% endif %}
+                  <small class="tx-mobile-date">{{ tx.created_at.strftime("%b %d, %I:%M %p") }}</small>
                 </div>
               </div>
             </td>
@@ -75,9 +105,14 @@
         </tbody>
       </table>
     </div>
+    <div id="tx-filter-empty" class="empty-state-card" style="display: none;">
+      <span class="empty-icon" style="display: inline-flex; color: var(--slate-light);">{{ icon('search', 30) }}</span>
+      <h3>No matching transactions</h3>
+      <p>Try a different search term or reset your status filter.</p>
+    </div>
     {% else %}
     <div class="empty-state-card">
-      <span class="empty-icon">💳</span>
+      <span class="empty-icon" style="display: inline-flex; color: var(--slate-light);">{{ icon('card', 34) }}</span>
       <h3>No transactions logged yet</h3>
       <p>All your mobile recharges, bill payments and wallet deposits will be tracked here.</p>
       <a href="{{ url_for('web.dashboard') }}" class="btn-empty-action">Go to Services</a>
@@ -86,143 +121,42 @@
   </div>
 </main>
 
-<!-- INTERACTIVE FINTECH RECEIPT MODAL -->
-<div class="receipt-backdrop" id="interactive-receipt-modal" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
-  <div class="receipt-modal" style="border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.35); padding: 28px 24px;">
-    <div style="text-align: center; margin-bottom: 16px;">
-      <div style="width: 58px; height: 58px; border-radius: 50%; background: #dcfce7; color: #16a34a; font-size: 28px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 8px; box-shadow: 0 4px 14px rgba(22, 163, 74, 0.25);">
-        ✓
-      </div>
-      <div style="color: #16a34a; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;">Transaction Successful</div>
-      <h2 id="receipt-modal-title" style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; color: #09090b; margin-top: 4px;">Transaction Receipt</h2>
-    </div>
-
-    <div class="receipt-amount" style="background: #fafaf9; border: 1.5px solid #e4e4e7; border-radius: 12px; padding: 14px; text-align: center; margin-bottom: 16px;">
-      <small style="color: #71717a; font-size: 11px; font-weight: 700; text-transform: uppercase; display: block; margin-bottom: 2px;">Amount Paid</small>
-      <strong id="rcpt-amount" style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; color: #09090b;">₦0.00</strong>
-    </div>
-
-    <div style="border-top: 1px solid #f4f4f5; border-bottom: 1px solid #f4f4f5; padding: 6px 0; margin-bottom: 16px; font-size: 13px;">
-      <div class="receipt-row" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e4e4e7;">
-        <span style="color: #71717a;">Service</span>
-        <strong id="rcpt-service" style="color: #09090b;">VTU Service</strong>
-      </div>
-      <div class="receipt-row" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e4e4e7;">
-        <span style="color: #71717a;">Reference</span>
-        <div style="display: flex; align-items: center; gap: 6px;">
-          <code id="rcpt-ref" style="font-family: monospace; font-size: 12px; background: #f4f4f5; padding: 2px 6px; border-radius: 4px;">REF-12345</code>
-          <button type="button" onclick="copyReceiptRef()" style="background: none; border: none; cursor: pointer; font-size: 12px;" title="Copy reference">📋</button>
-        </div>
-      </div>
-      <div class="receipt-row" id="rcpt-recipient-row" style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e4e4e7;">
-        <span style="color: #71717a;">Recipient</span>
-        <strong id="rcpt-recipient" style="color: #09090b;">—</strong>
-      </div>
-      <div class="receipt-row" style="display: flex; justify-content: space-between; padding: 8px 0;">
-        <span style="color: #71717a;">Date & Time</span>
-        <span id="rcpt-date" style="color: #52525b; font-weight: 600;">Today</span>
-      </div>
-    </div>
-
-    <!-- Actions -->
-    <div style="display: flex; flex-direction: column; gap: 8px;">
-      <button type="button" id="rcpt-whatsapp-btn" onclick="shareReceiptToWhatsApp()" style="background: #25d366; color: #ffffff; font-weight: 800; border: none; padding: 12px; border-radius: 10px; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; box-shadow: 0 2px 8px rgba(37,211,102,0.3);">
-        <span>💬</span> Share Receipt to WhatsApp
-      </button>
-      <div style="display: flex; gap: 8px;">
-        <button type="button" id="rcpt-share-btn" onclick="shareReceiptNative()" style="flex: 1; background: #09090b; color: #ffffff; font-weight: 700; border: none; padding: 10px; border-radius: 8px; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-          <span>📱</span> Share
-        </button>
-        <a id="rcpt-download-btn" href="#" target="_blank" style="flex: 1; background: #f4f4f5; color: #09090b; font-weight: 700; text-decoration: none; padding: 10px; border-radius: 8px; font-size: 12px; text-align: center; border: 1px solid #e4e4e7; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-          <span>📥</span> PNG Image
-        </a>
-        <button type="button" onclick="window.print()" style="background: #f4f4f5; color: #09090b; font-weight: 700; border: 1px solid #e4e4e7; padding: 10px 14px; border-radius: 8px; font-size: 12px; cursor: pointer;" title="Print">
-          🖨️
-        </button>
-      </div>
-      <button type="button" onclick="closeInteractiveReceipt()" style="background: transparent; border: none; color: #71717a; font-weight: 600; padding: 8px; font-size: 13px; cursor: pointer; margin-top: 4px;">
-        Close
-      </button>
-    </div>
-  </div>
-</div>
-
 <script>
-  let currentReceiptData = {};
+  (function() {
+    var searchInput = document.getElementById('tx-search-input');
+    var filterPills = document.querySelectorAll('.tx-filter-pill');
+    var rows = document.querySelectorAll('#tx-history-table .tx-row');
+    var emptyState = document.getElementById('tx-filter-empty');
+    var activeStatus = 'ALL';
 
-  function openInteractiveReceipt(evt, data) {
-    if (evt) evt.preventDefault();
-    currentReceiptData = data || {};
-
-    document.getElementById('rcpt-amount').textContent = '₦' + (data.amount || '0.00');
-    document.getElementById('rcpt-service').textContent = data.service || 'Service Purchase';
-    document.getElementById('rcpt-ref').textContent = data.reference || '—';
-    document.getElementById('rcpt-date').textContent = data.date || 'Today';
-
-    const rRow = document.getElementById('rcpt-recipient-row');
-    const rVal = document.getElementById('rcpt-recipient');
-    if (data.recipient) {
-      rRow.style.display = 'flex';
-      rVal.textContent = data.recipient;
-    } else {
-      rRow.style.display = 'none';
+    function applyTxFilters() {
+      var q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+      var visibleCount = 0;
+      rows.forEach(function(row) {
+        var rowStatus = row.getAttribute('data-status') || '';
+        var rowSearch = row.getAttribute('data-search') || '';
+        var matchesStatus = activeStatus === 'ALL' || rowStatus === activeStatus;
+        var matchesQuery = !q || rowSearch.indexOf(q) !== -1;
+        var show = matchesStatus && matchesQuery;
+        row.style.display = show ? '' : 'none';
+        if (show) visibleCount++;
+      });
+      if (emptyState) {
+        emptyState.style.display = visibleCount === 0 ? 'block' : 'none';
+      }
     }
 
-    const dlBtn = document.getElementById('rcpt-download-btn');
-    if (dlBtn && data.pngUrl) {
-      dlBtn.href = data.pngUrl;
+    if (searchInput) {
+      searchInput.addEventListener('input', applyTxFilters);
     }
-
-    const modal = document.getElementById('interactive-receipt-modal');
-    if (modal) modal.style.display = 'flex';
-    if (navigator.vibrate) navigator.vibrate(15);
-  }
-
-  function closeInteractiveReceipt() {
-    const modal = document.getElementById('interactive-receipt-modal');
-    if (modal) modal.style.display = 'none';
-  }
-
-  document.getElementById('interactive-receipt-modal')?.addEventListener('click', function(e) {
-    if (e.target === this) closeInteractiveReceipt();
-  });
-
-  function copyReceiptRef() {
-    if (!currentReceiptData.reference) return;
-    navigator.clipboard.writeText(currentReceiptData.reference).then(() => {
-      alert('Reference copied: ' + currentReceiptData.reference);
+    filterPills.forEach(function(pill) {
+      pill.addEventListener('click', function() {
+        activeStatus = pill.getAttribute('data-status') || 'ALL';
+        filterPills.forEach(function(p) { p.classList.remove('active'); });
+        pill.classList.add('active');
+        applyTxFilters();
+      });
     });
-  }
-
-  function buildReceiptShareText() {
-    let t = `🧾 *WAJ VTU Transaction Receipt*\n`;
-    t += `• Service: ${currentReceiptData.service || 'VTU Recharge'}\n`;
-    t += `• Amount: ₦${currentReceiptData.amount || '0.00'}\n`;
-    t += `• Reference: ${currentReceiptData.reference || ''}\n`;
-    if (currentReceiptData.recipient) t += `• Recipient: ${currentReceiptData.recipient}\n`;
-    if (currentReceiptData.date) t += `• Date: ${currentReceiptData.date}\n`;
-    t += `• Status: SUCCESSFUL ✅\n\n`;
-    t += `Order instant data & airtime 24/7 on WAJ VTU: https://wajvtu.com.ng`;
-    return t;
-  }
-
-  function shareReceiptToWhatsApp() {
-    const text = buildReceiptShareText();
-    window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank');
-  }
-
-  async function shareReceiptNative() {
-    const text = buildReceiptShareText();
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'WAJ VTU Receipt',
-          text: text,
-        });
-      } catch (err) {}
-    } else {
-      shareReceiptToWhatsApp();
-    }
-  }
+  })();
 </script>
 {% endblock %}
