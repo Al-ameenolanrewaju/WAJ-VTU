@@ -1057,6 +1057,42 @@ def test_flutterwave_credit_survives_notification_failure(client, monkeypatch):
         assert tx.meta_data["credited"] is True
 
 
+def test_flutterwave_webhook_acknowledges_unknown_verified_reference(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123462, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_UNKNOWN_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "rejected"
+    assert response.get_json()["reason"] == "Unknown payment reference"
+
+
+def test_flutterwave_webhook_returns_retryable_status_when_provider_verification_fails(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(app_module, "verify_flutterwave_transaction", lambda reference: None)
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_RETRY_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "pending"
+
+
 def test_flutterwave_webhook_rejects_invalid_signature(client, monkeypatch):
     import app as app_module
     monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "expected-hash")
