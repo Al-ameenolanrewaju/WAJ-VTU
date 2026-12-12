@@ -136,7 +136,13 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             timeout=20,
         )
         stage = "parse_provider_response"
-        logger.info("Flutterwave checkout response received (reference=%s, http_status=%s, content_type=%s).", reference, response.status_code, response.headers.get("Content-Type", "unknown"))
+        response_headers = getattr(response, "headers", {}) or {}
+        logger.info(
+            "Flutterwave checkout response received "
+            "(reference=%s, http_status=%s, content_type=%s).",
+            reference, response.status_code,
+            response_headers.get("Content-Type", "unknown"),
+        )
         try:
             response_data = response.json()
         except ValueError:
