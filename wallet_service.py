@@ -74,6 +74,7 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         return {"status": "FAILED", "reason": "We could not match this payment to a WAJ VTU wallet."}
 
     reference = f"WAJ_FLW_{uuid.uuid4().hex[:16].upper()}"
+    stage = "create_pending_record"
     pending = Transaction(
         user_id=user.id,
         reference=reference,
@@ -100,6 +101,7 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         # Persist the reference before contacting the gateway so callbacks and
         # webhooks can always reconcile against a committed pending deposit.
         db.session.commit()
+        stage = "build_checkout_payload"
         payload = {
             "tx_ref": reference,
             "amount": f"{gross_naira:.2f}",
@@ -121,6 +123,8 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
                 "fee_amount": str(fee_amount),
             },
         }
+        stage = "send_checkout_request"
+        logger.info("Flutterwave checkout request starting (reference=%s, amount=%s, currency=NGN).", reference, gross_naira)
         response = requests.post(
             FLUTTERWAVE_INITIALIZE_URL,
             json=payload,
@@ -131,6 +135,8 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             },
             timeout=20,
         )
+        stage = "parse_provider_response"
+        logger.info("Flutterwave checkout response received (reference=%s, http_status=%s, content_type=%s).", reference, response.status_code, response.headers.get("Content-Type", "unknown"))
         try:
             response_data = response.json()
         except ValueError:
@@ -140,6 +146,9 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             logger.error("Flutterwave returned non-JSON response (reference=%s, http_status=%s).", reference, response.status_code)
             return {"status": "FAILED", "reason": "Flutterwave returned an unexpected response. Please try again later."}
 
+        stage = "validate_provider_response"
+        if not isinstance(response_data, dict):
+            raise TypeError(f"Unexpected Flutterwave response type: {type(response_data).__name__}")
         checkout_url = (response_data.get("data") or {}).get("link")
         if response.status_code not in (200, 201) or response_data.get("status") != "success" or not checkout_url:
             pending.status = "FAILED"
@@ -162,6 +171,7 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             "fee_amount": float(fee_amount),
         }
     except requests.RequestException as exc:
+        stage = "request_exception"
         # A timeout can occur after Flutterwave accepted the request. Keep the
         # pending reference so a late webhook can still be verified safely.
         logger.error(
@@ -176,6 +186,6 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             db.session.rollback()
             logger.exception("Could not persist Flutterwave initialization outcome (reference=%s).", reference)
         return {"status": "FAILED", "reason": "We could not confirm that Flutterwave started checkout. No wallet credit was added. Please contact support before retrying."}
-    except Exception:
-        logger.exception("Unexpected Flutterwave checkout initialization error.")
+    except Exception as exc:
+        logger.exception("Unexpected Flutterwave checkout initialization error (reference=%s, stage=%s, error_type=%s).", reference, stage, type(exc).__name__)
         return {"status": "FAILED", "reason": "Unable to initialize payment. Please try again."}
