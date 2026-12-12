@@ -1221,8 +1221,28 @@ def flutterwave_webhook():
 
     verified_data = verify_flutterwave_transaction(reference)
     if not verified_data:
+        # Temporary provider/network failures should be retried by Flutterwave.
         return jsonify({"status": "pending", "reason": "Could not verify payment with Flutterwave"}), 503
-    return _handle_flutterwave_payment(verified_data)
+
+    result = _handle_flutterwave_payment(verified_data)
+    response, status_code = result
+    if 400 <= status_code < 500:
+        # The webhook was authenticated and the transaction was independently
+        # verified. These are terminal business rejections (unknown reference,
+        # amount/currency mismatch, or ineligible local transaction), not
+        # transient delivery failures. Acknowledge them to prevent endless
+        # provider retries while preserving the rejection reason in the body.
+        rejection = response.get_json(silent=True) or {}
+        app.logger.warning(
+            "Acknowledging rejected Flutterwave webhook for %s: %s",
+            reference, rejection.get("reason", "terminal payment rejection"),
+        )
+        return jsonify({
+            "status": "rejected",
+            "reference": reference,
+            "reason": rejection.get("reason", "Payment event was rejected"),
+        }), 200
+    return result
 
 
 def _format_meta_recipient(recipient):
