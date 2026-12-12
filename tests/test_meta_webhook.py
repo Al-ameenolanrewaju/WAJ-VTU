@@ -871,6 +871,51 @@ def test_flutterwave_webhook_rejects_amount_mismatch_without_credit(client, monk
         assert tx.status == "PENDING"
 
 
+
+def test_flutterwave_webhook_does_not_revive_failed_deposit(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123461, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000199", phone="2348000000199",
+            wallet_balance=Decimal("10.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        user_id = user.id
+        app_module.db.session.add(app_module.Transaction(
+            user_id=user.id, reference="WAJ_FLW_FAILED_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="FAILED", description="Flutterwave checkout initialization failed",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "website", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
+        ))
+        app_module.db.session.commit()
+
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_FAILED_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 409
+    with app_module.app.app_context():
+        user = app_module.db.session.get(app_module.User, user_id)
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_FAILED_1001").one()
+        assert user.wallet_balance == Decimal("10.00")
+        assert tx.status == "FAILED"
+        assert tx.meta_data.get("credited") is not True
+
 def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatch):
     import app as app_module
     import json
