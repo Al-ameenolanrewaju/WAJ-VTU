@@ -62,7 +62,7 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         net_target = Decimal(str(amount_naira)).quantize(Decimal("0.01"))
     except Exception:
         return {"status": "FAILED", "reason": "Invalid funding amount."}
-    if net_target <= 0:
+    if not net_target.is_finite() or net_target <= 0:
         return {"status": "FAILED", "reason": "Enter a valid funding amount."}
 
     gross_naira = calculate_payment_gross(net_target) if pass_fee_to_user else net_target
