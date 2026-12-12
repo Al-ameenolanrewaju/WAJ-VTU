@@ -18,7 +18,7 @@ Configure the webhook URL in the Flutterwave dashboard as:
 
 `https://wajvtu.com.ng/payments/flutterwave/webhook`
 
-The webhook must send the `verif-hash` header. WAJ VTU rejects missing or mismatched hashes and independently verifies the transaction with Flutterwave before crediting a wallet.
+The webhook must send the `verif-hash` header. WAJ VTU rejects missing or mismatched hashes and independently verifies the transaction with Flutterwave before crediting a wallet. Authenticated events that fail terminal business checks (such as an unknown reference, wrong amount/currency, or an ineligible transaction) receive HTTP 200 with a `rejected` response body so Flutterwave does not retry them indefinitely. Temporary verification failures receive a non-2xx response so delivery can be retried.
 
 ## Wallet-credit safeguards
 
