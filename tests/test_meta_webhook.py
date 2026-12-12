@@ -775,159 +775,164 @@ def test_admin_dashboard_shows_timestamps(client):
     assert b"Joined" in users_response.data
 
 
-def test_paystack_webhook_credits_balance_and_shows_in_admin_dashboard(client):
+def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatch):
     import app as app_module
-    import hashlib
-    import hmac
     import json
 
-    app_module.ADMIN_USERNAME = "admin"
-    app_module.ADMIN_PASSWORD = "secret"
-    app_module.PAYSTACK_SECRET_KEY = "test-secret"
-
-    with app_module.app.app_context():
-        app_module.db.session.query(app_module.Transaction).delete()
-        app_module.db.session.query(app_module.User).delete()
-
-        app_module.ADMIN_EMAIL = "admin@example.com"
-        user = app_module.User(
-            whatsapp_id="2348000000000",
-            phone="2348000000000",
-            name="Demo Wallet User",
-            wallet_balance=Decimal("0.00"),
-            email="admin@example.com"
-        )
-        app_module.db.session.add(user)
-        app_module.db.session.commit()
-        user_id = user.id
-        
-    with client.session_transaction() as session:
-        session["user_id"] = user_id
-
-    payload = {
-        "event": "charge.success",
-        "data": {
-            "reference": "DEP_TEST_1001",
-            "amount": 20000,
-            "metadata": {
-                "phone_number": "2348000000000",
-                "net_credit_amount": "200.00",
-                "fee_amount": "5.00",
-            },
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123456,
+            "tx_ref": reference,
+            "status": "successful",
+            "currency": "NGN",
+            "amount": 205.13,
         },
-    }
-    body = json.dumps(payload).encode("utf-8")
-    signature = hmac.new(b"test-secret", body, hashlib.sha512).hexdigest()
-
-    response = client.post(
-        "/payments/paystack/webhook",
-        data=body,
-        headers={"Content-Type": "application/json", "x-paystack-signature": signature},
     )
-
-    assert response.status_code == 200
-    assert response.get_json()["status"] == "ok"
-
     with app_module.app.app_context():
-        refreshed = app_module.User.query.filter_by(whatsapp_id="2348000000000").first()
-        assert refreshed is not None
-        assert refreshed.wallet_balance == Decimal("200.00")
-        tx = app_module.Transaction.query.filter_by(reference="DEP_TEST_1001").first()
-        assert tx is not None
-        assert tx.status == "SUCCESS"
-
-    dashboard_response = client.get(
-        "/admin/dashboard",
-    )
-    assert dashboard_response.status_code == 200
-    assert b"DEP_TEST_1001" in dashboard_response.data
-
-
-def test_paystack_success_callback_redirects_to_whatsapp(client):
-    import app as app_module
-
-    with app_module.app.app_context():
-        app_module.db.session.query(app_module.Transaction).delete()
-        app_module.db.session.query(app_module.User).delete()
-
         user = app_module.User(
             whatsapp_id="2348000000000",
             phone="2348000000000",
             name="Demo Wallet User",
             wallet_balance=Decimal("0.00"),
+            email="demo@example.com",
         )
         app_module.db.session.add(user)
         app_module.db.session.flush()
-
         tx = app_module.Transaction(
             user_id=user.id,
-            reference="DEP_REDIRECT_1001",
+            reference="WAJ_FLW_TEST_1001",
             amount=Decimal("200.00"),
             type="DEPOSIT",
-            recipient="2348000000000",
-            status="SUCCESS",
-            description="Paystack wallet funding",
-            meta_data={"credited": True},
+            recipient=user.phone,
+            status="PENDING",
+            description="Flutterwave wallet funding",
+            meta_data={
+                "payment_provider": "flutterwave",
+                "flutterwave": {
+                    "payment_source": "whatsapp",
+                    "gross_amount": "205.13",
+                    "net_credit_amount": "200.00",
+                    "fee_amount": "5.13",
+                    "currency": "NGN",
+                },
+            },
         )
         app_module.db.session.add(tx)
         app_module.db.session.commit()
+        user_id = user.id
 
-    response = client.get("/payments/paystack/callback?reference=DEP_REDIRECT_1001")
+    body = json.dumps({"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_TEST_1001"}})
+    headers = {"Content-Type": "application/json", "verif-hash": "test-webhook-hash"}
+    first = client.post("/payments/flutterwave/webhook", data=body, headers=headers)
+    second = client.post("/payments/flutterwave/webhook", data=body, headers=headers)
 
-    assert response.status_code == 302
-    assert response.headers["Location"].startswith("https://wa.me/")
-
-
-def test_paystack_success_callback_redirects_website_payment_to_dashboard(client):
-    import app as app_module
-
+    assert first.status_code == 200
+    assert first.get_json()["credited_amount"] == "200.00"
+    assert second.status_code == 200
+    assert second.get_json()["duplicate"] is True
     with app_module.app.app_context():
-        app_module.db.session.query(app_module.Transaction).delete()
-        app_module.db.session.query(app_module.User).delete()
+        refreshed = app_module.db.session.get(app_module.User, user_id)
+        assert refreshed.wallet_balance == Decimal("200.00")
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_TEST_1001").first()
+        assert tx.status == "SUCCESS"
+        assert tx.meta_data["credited"] is True
 
+
+def test_flutterwave_webhook_rejects_invalid_signature(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "expected-hash")
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_INVALID"}},
+        headers={"verif-hash": "wrong-hash"},
+    )
+    assert response.status_code == 401
+
+
+def test_flutterwave_success_callback_redirects_to_whatsapp(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123457, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    monkeypatch.setattr(app_module, "send_whatsapp_message", lambda *args: True)
+    with app_module.app.app_context():
         user = app_module.User(
-            whatsapp_id="2348000000000",
-            phone="2348000000000",
-            name="Website Wallet User",
+            whatsapp_id="2348000000001",
+            phone="2348000000001",
+            name="Demo Wallet User",
             wallet_balance=Decimal("0.00"),
         )
         app_module.db.session.add(user)
         app_module.db.session.flush()
         app_module.db.session.add(app_module.Transaction(
-            user_id=user.id,
-            reference="DEP_WEBSITE_1001",
-            amount=Decimal("200.00"),
-            type="DEPOSIT",
-            recipient=user.phone,
-            status="SUCCESS",
-            description="Paystack wallet funding",
-            meta_data={
-                "credited": True,
-                "paystack": {"metadata": {"payment_source": "website"}},
-            },
+            user_id=user.id, reference="WAJ_FLW_REDIRECT_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="PENDING", description="Flutterwave wallet funding",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "whatsapp", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
         ))
         app_module.db.session.commit()
+    response = client.get("/payments/flutterwave/callback?tx_ref=WAJ_FLW_REDIRECT_1001")
+    assert response.status_code == 302
+    assert "wa.me" in response.headers["Location"]
 
-    response = client.get("/payments/paystack/callback?reference=DEP_WEBSITE_1001")
 
+def test_flutterwave_success_callback_redirects_website_payment_to_dashboard(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123458, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000002", phone="2348000000002",
+            name="Website Wallet User", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        app_module.db.session.add(app_module.Transaction(
+            user_id=user.id, reference="WAJ_FLW_WEBSITE_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="PENDING", description="Flutterwave wallet funding",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "website", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
+        ))
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    response = client.get("/payments/flutterwave/callback?tx_ref=WAJ_FLW_WEBSITE_1001")
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/dashboard")
 
 
-def test_dynamic_paystack_fee_tiers_are_admin_editable(client):
+def test_dynamic_flutterwave_fee_tiers_are_admin_editable(client):
     import app as app_module
-    from wallet_service import calculate_paystack_gross
+    from wallet_service import calculate_payment_gross
 
     app_module.ADMIN_USERNAME = "admin"
     app_module.ADMIN_PASSWORD = "secret"
-
     with app_module.app.app_context():
         app_module.ADMIN_EMAIL = "admin@example.com"
         user = app_module.User(
-            whatsapp_id="admin-123",
-            phone="2348000000002",
-            name="Admin User",
-            email="admin@example.com"
+            whatsapp_id="admin-123", phone="2348000000002",
+            name="Admin User", email="admin@example.com"
         )
         app_module.db.session.add(user)
         app_module.db.session.query(app_module.PaymentFeeTier).delete()
@@ -939,19 +944,14 @@ def test_dynamic_paystack_fee_tiers_are_admin_editable(client):
         app_module.db.session.commit()
         user_id = user.id
 
-    assert calculate_paystack_gross(Decimal("500.00")) == Decimal("512.82")
-    assert calculate_paystack_gross(Decimal("5000.00")) == Decimal("5076.14")
-    assert calculate_paystack_gross(Decimal("25000.00")) == Decimal("25252.53")
-
+    assert calculate_payment_gross(Decimal("500.00")) == Decimal("512.82")
+    assert calculate_payment_gross(Decimal("5000.00")) == Decimal("5076.14")
+    assert calculate_payment_gross(Decimal("25000.00")) == Decimal("25252.53")
     with client.session_transaction() as session:
         session["user_id"] = user_id
-
-    response = client.get(
-        "/admin/settings",
-    )
-
+    response = client.get("/admin/settings")
     assert response.status_code == 200
-    assert b"Paystack Fee Tiers" in response.data
+    assert b"Flutterwave Fee Tiers" in response.data
     assert b"Below 1000" in response.data
     assert b"More than 20,000" in response.data
 
