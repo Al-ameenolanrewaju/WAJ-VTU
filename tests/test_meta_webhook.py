@@ -863,7 +863,9 @@ def test_flutterwave_webhook_rejects_amount_mismatch_without_credit(client, monk
         json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_MISMATCH_1001"}},
         headers={"verif-hash": "test-webhook-hash"},
     )
-    assert response.status_code == 400
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "rejected"
+    assert "amount does not match" in response.get_json()["reason"]
     with app_module.app.app_context():
         user = app_module.db.session.get(app_module.User, user_id)
         tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_MISMATCH_1001").one()
@@ -908,7 +910,9 @@ def test_flutterwave_webhook_does_not_revive_failed_deposit(client, monkeypatch)
         json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_FAILED_1001"}},
         headers={"verif-hash": "test-webhook-hash"},
     )
-    assert response.status_code == 409
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "rejected"
+    assert "eligible pending deposit" in response.get_json()["reason"]
     with app_module.app.app_context():
         user = app_module.db.session.get(app_module.User, user_id)
         tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_FAILED_1001").one()
