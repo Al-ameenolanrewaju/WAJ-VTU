@@ -775,6 +775,91 @@ def test_admin_dashboard_shows_timestamps(client):
     assert b"Joined" in users_response.data
 
 
+def test_flutterwave_checkout_creates_pending_wallet_deposit(client, monkeypatch):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_CALLBACK_URL", "https://wajvtu.test/payments/flutterwave/callback")
+    captured = {}
+    class FakeResponse:
+        status_code = 200
+        def json(self):
+            return {"status": "success", "data": {"link": "https://checkout.flutterwave.com/test-link"}}
+    def fake_post(url, json, headers, timeout):
+        captured.update({"url": url, "payload": json, "headers": headers, "timeout": timeout})
+        return FakeResponse()
+    monkeypatch.setattr(wallet_service.requests, "post", fake_post)
+
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000101", phone="2348000000101",
+            email="checkout@example.com", name="Checkout Test",
+            wallet_balance=Decimal("50.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        result = wallet_service.generate_payment_link(
+            user.email, Decimal("200.00"), user.phone,
+            pass_fee_to_user=True, payment_source="website",
+        )
+        assert result["status"] == "SUCCESS"
+        assert result["payment_url"] == "https://checkout.flutterwave.com/test-link"
+        tx = app_module.Transaction.query.filter_by(reference=result["reference"]).one()
+        assert tx.status == "PENDING"
+        assert tx.amount == Decimal("200.00")
+        assert tx.meta_data["payment_provider"] == "flutterwave"
+        assert captured["url"] == "https://api.flutterwave.com/v3/payments"
+        assert captured["payload"]["currency"] == "NGN"
+        assert captured["payload"]["redirect_url"].endswith("/payments/flutterwave/callback")
+        assert captured["payload"]["tx_ref"] == result["reference"]
+        assert captured["headers"]["Authorization"] == "Bearer flw-test-secret"
+
+
+def test_flutterwave_webhook_rejects_amount_mismatch_without_credit(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123459, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 999.00,
+        },
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000102", phone="2348000000102",
+            wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        app_module.db.session.add(app_module.Transaction(
+            user_id=user.id, reference="WAJ_FLW_MISMATCH_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="PENDING", description="Flutterwave wallet funding",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "whatsapp", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
+        ))
+        app_module.db.session.commit()
+        user_id = user.id
+
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_MISMATCH_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 400
+    with app_module.app.app_context():
+        user = app_module.db.session.get(app_module.User, user_id)
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_MISMATCH_1001").one()
+        assert user.wallet_balance == Decimal("0.00")
+        assert tx.status == "PENDING"
+
+
 def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatch):
     import app as app_module
     import json
