@@ -81,6 +81,7 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         amount=net_target,
         recipient=user.phone,
         status="PENDING",
+        provider_name="flutterwave",
         description="Flutterwave wallet funding",
         meta_data={
             "payment_provider": "flutterwave",
@@ -136,15 +137,22 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             pending.status = "FAILED"
             pending.description = "Flutterwave checkout initialization returned an invalid response"
             db.session.commit()
-            return {"status": "FAILED", "reason": f"Invalid payment gateway response (HTTP {response.status_code})."}
+            logger.error("Flutterwave returned non-JSON response (reference=%s, http_status=%s).", reference, response.status_code)
+            return {"status": "FAILED", "reason": "Flutterwave returned an unexpected response. Please try again later."}
 
         checkout_url = (response_data.get("data") or {}).get("link")
         if response.status_code not in (200, 201) or response_data.get("status") != "success" or not checkout_url:
             pending.status = "FAILED"
             pending.description = "Flutterwave checkout initialization failed"
             db.session.commit()
-            logger.warning("Flutterwave checkout initialization failed: %s", response_data.get("message"))
-            return {"status": "FAILED", "reason": response_data.get("message") or "Unable to initialize Flutterwave checkout."}
+            logger.warning(
+                "Flutterwave initialization rejected (reference=%s, http_status=%s, provider_status=%s, message=%s).",
+                reference,
+                response.status_code,
+                response_data.get("status"),
+                str(response_data.get("message") or "No provider message")[:300],
+            )
+            return {"status": "FAILED", "reason": "Flutterwave could not start checkout. Please check the payment configuration or try again later."}
         return {
             "status": "SUCCESS",
             "payment_url": checkout_url,
@@ -156,8 +164,18 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
     except requests.RequestException as exc:
         # A timeout can occur after Flutterwave accepted the request. Keep the
         # pending reference so a late webhook can still be verified safely.
-        logger.error("Flutterwave checkout request failed: %s", exc)
-        return {"status": "FAILED", "reason": "Could not connect to the payment service. Please try again."}
+        logger.error(
+            "Flutterwave checkout request failed (reference=%s, error_type=%s).",
+            reference,
+            type(exc).__name__,
+        )
+        try:
+            pending.description = "Flutterwave checkout request outcome is unknown; awaiting reconciliation"
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            logger.exception("Could not persist Flutterwave initialization outcome (reference=%s).", reference)
+        return {"status": "FAILED", "reason": "We could not confirm that Flutterwave started checkout. No wallet credit was added. Please contact support before retrying."}
     except Exception:
         logger.exception("Unexpected Flutterwave checkout initialization error.")
         return {"status": "FAILED", "reason": "Unable to initialize payment. Please try again."}
