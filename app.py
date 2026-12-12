@@ -1128,6 +1128,10 @@ def _handle_flutterwave_payment(data):
     tx.status = "SUCCESS"
     tx.description = f"Flutterwave wallet deposit; gross paid NGN {paid_amount:,.2f}"
     tx.meta_data = metadata
+    # Commit the financial state before attempting any best-effort notification.
+    # The notification helper commits/rolls back the shared SQLAlchemy session;
+    # it must never be able to roll back a wallet credit after we report success.
+    db.session.commit()
     try:
         from services.user_notification_service import create_user_notification
         create_user_notification(
@@ -1139,7 +1143,6 @@ def _handle_flutterwave_payment(data):
         )
     except Exception:
         app.logger.exception("Could not create wallet-credit notification for %s", reference)
-    db.session.commit()
     return jsonify({"status": "ok", "credited_amount": str(net_credit)}), 200
 
 
