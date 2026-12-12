@@ -1014,10 +1014,10 @@ def test_dynamic_flutterwave_fee_tiers_are_admin_editable(client):
     app_module.ADMIN_USERNAME = "admin"
     app_module.ADMIN_PASSWORD = "secret"
     with app_module.app.app_context():
-        app_module.ADMIN_EMAIL = "admin@example.com"
+        app_module.ADMIN_EMAIL = f"admin-{uuid.uuid4().hex[:10]}@example.com"
         user = app_module.User(
-            whatsapp_id="admin-123", phone="2348000000002",
-            name="Admin User", email="admin@example.com"
+            whatsapp_id=f"admin-{uuid.uuid4().hex[:10]}", phone="2348000000002",
+            name="Admin User", email=app_module.ADMIN_EMAIL
         )
         app_module.db.session.add(user)
         app_module.db.session.query(app_module.PaymentFeeTier).delete()
