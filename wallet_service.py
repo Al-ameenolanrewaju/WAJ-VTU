@@ -181,11 +181,51 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         )
         try:
             pending.description = "Flutterwave checkout request outcome is unknown; awaiting reconciliation"
+            metadata = dict(pending.meta_data or {})
+            flutterwave_meta = dict(metadata.get("flutterwave") or {})
+            flutterwave_meta["initialization_diagnostic"] = {
+                "stage": stage,
+                "error_type": type(exc).__name__,
+                "outcome": "unknown",
+            }
+            metadata["flutterwave"] = flutterwave_meta
+            pending.meta_data = metadata
             db.session.commit()
         except Exception:
             db.session.rollback()
             logger.exception("Could not persist Flutterwave initialization outcome (reference=%s).", reference)
         return {"status": "FAILED", "reason": "We could not confirm that Flutterwave started checkout. No wallet credit was added. Please contact support before retrying."}
     except Exception as exc:
-        logger.exception("Unexpected Flutterwave checkout initialization error (reference=%s, stage=%s, error_type=%s).", reference, stage, type(exc).__name__)
-        return {"status": "FAILED", "reason": "Unable to initialize payment. Please try again."}
+        logger.exception(
+            "Unexpected Flutterwave checkout initialization error "
+            "(reference=%s, stage=%s, error_type=%s).",
+            reference, stage, type(exc).__name__,
+        )
+        # Preserve PENDING: if an exception happened after Flutterwave accepted
+        # the request, changing it to FAILED could permit a duplicate payment.
+        # Store only safe diagnostic metadata, never provider/customer secrets.
+        try:
+            db.session.rollback()
+            diagnostic_record = Transaction.query.filter_by(reference=reference).first()
+            if diagnostic_record is not None:
+                diagnostic_record.description = (
+                    f"Flutterwave initialization error at {stage} "
+                    f"({type(exc).__name__}); awaiting reconciliation"
+                )
+                metadata = dict(diagnostic_record.meta_data or {})
+                flutterwave_meta = dict(metadata.get("flutterwave") or {})
+                flutterwave_meta["initialization_diagnostic"] = {
+                    "stage": stage,
+                    "error_type": type(exc).__name__,
+                    "outcome": "unknown",
+                }
+                metadata["flutterwave"] = flutterwave_meta
+                diagnostic_record.meta_data = metadata
+                db.session.commit()
+        except Exception:
+            db.session.rollback()
+            logger.exception(
+                "Could not persist Flutterwave exception diagnostics (reference=%s).",
+                reference,
+            )
+        return {"status": "FAILED", "reason": "Unable to initialize payment. Please contact support before retrying."}
