@@ -149,7 +149,7 @@ def submit_in_chat_support_ticket(db, user, chat_id, text, reference=None, servi
                 service = "CABLE"
             elif "meter" in lower_t or "electric" in lower_t or "power" in lower_t or "nepa" in lower_t:
                 service = "ELECTRICITY"
-            elif "wallet" in lower_t or "fund" in lower_t or "transfer" in lower_t or "monnify" in lower_t or "paystack" in lower_t:
+            elif "wallet" in lower_t or "fund" in lower_t or "transfer" in lower_t or "monnify" in lower_t or "flutterwave" in lower_t:
                 service = "WALLET"
             else:
                 service = "VTU SERVICE"
@@ -411,7 +411,7 @@ def define_tools():
             "type": "function",
             "function": {
                 "name": "get_funding_account",
-                "description": "Create a one-time Paystack checkout link for adding a specific amount to the user's wallet. The user's registered email is automatically resolved from their phone number. If missing, ask the user for it.",
+                "description": "Create a one-time Flutterwave checkout link for adding a specific amount to the user's wallet. The user's registered email is automatically resolved from their phone number. If missing, ask the user for it.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -1042,9 +1042,9 @@ def execute_tool(app, db, user, provider_phone, name, kwargs):
             return {
                 "status": "success",
                 "payment_url": result["payment_url"],
-                "message": f"Open this secure Paystack link to add NGN {amount:,.2f} to your wallet: {result['payment_url']}",
+                "message": f"Open this secure Flutterwave link to add NGN {amount:,.2f} to your wallet: {result['payment_url']}",
             }
-        return {"status": "error", "message": result.get("reason", "Could not create a Paystack payment link right now.")}
+        return {"status": "error", "message": result.get("reason", "Could not create a Flutterwave payment link right now.")}
 
     elif name == "verify_betting":
         platform = kwargs.get("platform")
