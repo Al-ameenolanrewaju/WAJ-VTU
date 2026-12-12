@@ -21,10 +21,12 @@ services:
         value: https://wajvtu.com.ng
       - key: PUBLIC_BASE_URL
         value: https://wajvtu.com.ng
-      - key: PAYSTACK_SECRET_KEY
-        sync: false
-      - key: PAYSTACK_CALLBACK_URL
-        value: https://wajvtu.com.ng/payments/paystack/callback
+      - key: FLW_SECRET_KEY
+        sync: false # Flutterwave live or sandbox secret key
+      - key: FLW_WEBHOOK_SECRET_HASH
+        sync: false # Must match the webhook secret hash configured in Flutterwave
+      - key: FLUTTERWAVE_CALLBACK_URL
+        value: https://wajvtu.com.ng/payments/flutterwave/callback
       - key: META_API_TOKEN
         sync: false # Required for official WhatsApp Cloud API sending
       - key: META_PHONE_NUMBER_ID
