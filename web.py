@@ -763,7 +763,7 @@ def fund_wallet():
             amount = Decimal(str(request.form.get("amount", "0"))).quantize(Decimal("0.01"))
         except (InvalidOperation, ValueError):
             amount = Decimal("0")
-        if amount <= 0:
+        if not amount.is_finite() or amount <= 0:
             flash("Enter a valid funding amount.", "error")
             return redirect(url_for("web.fund_wallet"))
 
