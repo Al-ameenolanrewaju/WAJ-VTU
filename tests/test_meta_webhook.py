@@ -349,6 +349,7 @@ def test_data_purchase_applies_margin_from_selected_plan(monkeypatch, client):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -375,11 +376,9 @@ def test_data_purchase_applies_margin_from_selected_plan(monkeypatch, client):
             return {"status": "SUCCESS", "reference": "DATA-TEST"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(
-            app_module,
-            "get_markup",
-            lambda service_type, base_amount: base_amount * Decimal("0.10"),
-        )
+        test_markup = lambda service_type, base_amount: base_amount * Decimal("0.10")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
 
         result = chat_agent.execute_tool(
             app_module.app,
@@ -407,6 +406,7 @@ def test_data_purchase_accepts_normalized_plan_aliases(monkeypatch):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -432,7 +432,9 @@ def test_data_purchase_accepts_normalized_plan_aliases(monkeypatch):
             return {"status": "SUCCESS", "reference": "DATA-ALIAS-TEST"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
 
         result = chat_agent.execute_tool(
             app_module.app,
@@ -457,6 +459,7 @@ def test_data_purchase_requires_explicit_confirmation(monkeypatch):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -484,7 +487,9 @@ def test_data_purchase_requires_explicit_confirmation(monkeypatch):
             return {"status": "SUCCESS", "reference": "DATA-PENDING-CONFIRM"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
 
         result = chat_agent.execute_tool(
             app_module.app,
@@ -509,6 +514,7 @@ def test_yes_reply_confirms_pending_data_purchase(monkeypatch):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -540,7 +546,9 @@ def test_yes_reply_confirms_pending_data_purchase(monkeypatch):
             return {"status": "SUCCESS", "reference": "CONFIRMED-DATA"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
         monkeypatch.setattr(chat_agent, "get_groq_client", lambda: None)
 
         sent = []
@@ -556,6 +564,7 @@ def test_handle_chat_message_auto_buys_data_when_plan_and_phone_are_sent_togethe
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -589,7 +598,9 @@ def test_handle_chat_message_auto_buys_data_when_plan_and_phone_are_sent_togethe
             "variation_amount": "450.00",
         }])
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
         monkeypatch.setattr(chat_agent, "get_groq_client", lambda: None)
 
         sent = []
