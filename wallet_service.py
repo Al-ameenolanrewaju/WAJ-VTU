@@ -6,16 +6,18 @@ from decimal import Decimal, ROUND_HALF_UP
 from dotenv import load_dotenv
 from flask import has_app_context
 
-from models import PaymentFeeTier
+from models import PaymentFeeTier, User, Transaction, db
 
 load_dotenv()
 
 logger = logging.getLogger("wallet_service")
 
-PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY", "sk_test_xxx")
-PAYSTACK_INITIALIZE_URL = "https://api.paystack.co/transaction/initialize"
-PAYSTACK_CALLBACK_URL = os.getenv("PAYSTACK_CALLBACK_URL") or os.getenv("APP_BASE_URL", "http://localhost:5000").rstrip("/") + "/payments/paystack/callback"
-PAYSTACK_BASE_URL = "https://api.paystack.co"
+FLUTTERWAVE_SECRET_KEY = os.getenv("FLW_SECRET_KEY", "").strip()
+FLUTTERWAVE_INITIALIZE_URL = "https://api.flutterwave.com/v3/payments"
+FLUTTERWAVE_CALLBACK_URL = (
+    os.getenv("FLUTTERWAVE_CALLBACK_URL")
+    or os.getenv("APP_BASE_URL", "http://localhost:5000").rstrip("/") + "/payments/flutterwave/callback"
+)
 DEFAULT_PAYMENT_TIERS = [
     {"label": "BELOW_1000", "min_amount": Decimal("0.00"), "max_amount": Decimal("999.99"), "fee_percentage": Decimal("2.50")},
     {"label": "1000_TO_20000", "min_amount": Decimal("1000.00"), "max_amount": Decimal("19999.99"), "fee_percentage": Decimal("1.50")},
@@ -26,11 +28,8 @@ DEFAULT_PAYMENT_TIERS = [
 def get_payment_fee_tiers():
     if not has_app_context():
         return [PaymentFeeTier(**tier) for tier in DEFAULT_PAYMENT_TIERS]
-
     db_tiers = PaymentFeeTier.query.order_by(PaymentFeeTier.min_amount.asc()).all()
-    if db_tiers:
-        return db_tiers
-    return [PaymentFeeTier(**tier) for tier in DEFAULT_PAYMENT_TIERS]
+    return db_tiers or [PaymentFeeTier(**tier) for tier in DEFAULT_PAYMENT_TIERS]
 
 
 def get_payment_fee_percentage(net_amount):
@@ -43,94 +42,118 @@ def get_payment_fee_percentage(net_amount):
     return Decimal("1.00")
 
 
-def calculate_paystack_gross(net_amount):
-    """Calculate the total amount a customer must pay so the wallet is credited with the desired net amount after the configured Paystack fee."""
-    net = Decimal(str(net_amount)).quantize(Decimal('0.01'))
-    fee_rate = get_payment_fee_percentage(net) / Decimal('100')
-    gross = net / (Decimal('1.00') - fee_rate)
-    return gross.quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+def calculate_payment_gross(net_amount):
+    """Calculate the checkout amount while preserving the configured customer fee policy."""
+    net = Decimal(str(net_amount)).quantize(Decimal("0.01"))
+    fee_rate = get_payment_fee_percentage(net) / Decimal("100")
+    if fee_rate < 0 or fee_rate >= 1:
+        raise ValueError("Payment fee percentage must be between 0 and 100.")
+    gross = net / (Decimal("1.00") - fee_rate)
+    return gross.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, payment_source="whatsapp"):
-    """
-    Generates a Paystack checkout URL for funding the user's wallet.
-    Calculates gateway charges and converts NGN to Kobo for Paystack API compliance.
-    """
-    if not PAYSTACK_SECRET_KEY or PAYSTACK_SECRET_KEY == "sk_test_xxx":
-        logger.warning("Paystack secret key is missing or set to default test placeholder.")
-
-    headers = {
-        "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
-        "Content-Type": "application/json"
-    }
-
-    net_target = Decimal(str(amount_naira)).quantize(Decimal('0.01'))
-
-    # Determine gross charge based on fee policy
-    if pass_fee_to_user:
-        gross_naira = calculate_paystack_gross(net_target)
-    else:
-        gross_naira = net_target
-
-    fee_amount = gross_naira - net_target
-
-    # Precise conversion to Kobo without float rounding issues
-    amount_kobo = int((gross_naira * Decimal('100')).quantize(Decimal('1'), rounding=ROUND_HALF_UP))
-    reference = f"DEP_{uuid.uuid4().hex[:12].upper()}"
-
-    payload = {
-        "email": email,
-        "amount": amount_kobo,
-        "reference": reference,
-        "callback_url": PAYSTACK_CALLBACK_URL,
-        "metadata": {
-            "phone_number": phone,
-            "payment_source": payment_source,
-            "net_credit_amount": str(net_target),
-            "fee_amount": str(fee_amount),
-            "custom_fields": [
-                {
-                    "display_name": "Phone Number",
-                    "variable_name": "phone_number",
-                    "value": phone
-                },
-                {
-                    "display_name": "Net Wallet Credit",
-                    "variable_name": "net_credit_amount",
-                    "value": f"NGN {net_target:,.2f}"
-                }
-            ]
-        }
-    }
+    """Create a Flutterwave hosted checkout and a pending wallet-deposit record."""
+    if not FLUTTERWAVE_SECRET_KEY:
+        logger.error("Flutterwave secret key is not configured.")
+        return {"status": "FAILED", "reason": "Payment service is not configured. Please contact support."}
 
     try:
-        response = requests.post(PAYSTACK_INITIALIZE_URL, json=payload, headers=headers, timeout=15)
+        net_target = Decimal(str(amount_naira)).quantize(Decimal("0.01"))
+    except Exception:
+        return {"status": "FAILED", "reason": "Invalid funding amount."}
+    if net_target <= 0:
+        return {"status": "FAILED", "reason": "Enter a valid funding amount."}
 
+    gross_naira = calculate_payment_gross(net_target) if pass_fee_to_user else net_target
+    fee_amount = (gross_naira - net_target).quantize(Decimal("0.01"))
+    user = User.query.filter_by(phone=str(phone).strip()).first()
+    if user is None:
+        user = User.query.filter_by(whatsapp_id=str(phone).strip()).first()
+    if user is None:
+        return {"status": "FAILED", "reason": "We could not match this payment to a WAJ VTU wallet."}
+
+    reference = f"WAJ_FLW_{uuid.uuid4().hex[:16].upper()}"
+    pending = Transaction(
+        user_id=user.id,
+        reference=reference,
+        type="DEPOSIT",
+        amount=net_target,
+        recipient=user.phone,
+        status="PENDING",
+        description="Flutterwave wallet funding",
+        meta_data={
+            "payment_provider": "flutterwave",
+            "flutterwave": {
+                "payment_source": payment_source,
+                "gross_amount": str(gross_naira),
+                "net_credit_amount": str(net_target),
+                "fee_amount": str(fee_amount),
+                "currency": "NGN",
+                "email": str(email).strip().lower(),
+            },
+        },
+    )
+    db.session.add(pending)
+    try:
+        db.session.flush()
+        payload = {
+            "tx_ref": reference,
+            "amount": f"{gross_naira:.2f}",
+            "currency": "NGN",
+            "redirect_url": FLUTTERWAVE_CALLBACK_URL,
+            "customer": {
+                "email": str(email).strip().lower(),
+                "phone_number": str(phone).strip(),
+                "name": (user.name or "WAJ VTU Customer").strip(),
+            },
+            "customizations": {
+                "title": "WAJ VTU Wallet Funding",
+                "description": f"Wallet funding of NGN {net_target:,.2f}",
+            },
+            "meta": {
+                "user_id": user.id,
+                "payment_source": payment_source,
+                "net_credit_amount": str(net_target),
+                "fee_amount": str(fee_amount),
+            },
+        }
+        response = requests.post(
+            FLUTTERWAVE_INITIALIZE_URL,
+            json=payload,
+            headers={
+                "Authorization": f"Bearer {FLUTTERWAVE_SECRET_KEY}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            timeout=20,
+        )
         try:
-            res_data = response.json()
+            response_data = response.json()
         except ValueError:
-            return {
-                "status": "FAILED",
-                "reason": f"Invalid gateway response format (HTTP {response.status_code})"
-            }
+            db.session.rollback()
+            return {"status": "FAILED", "reason": f"Invalid payment gateway response (HTTP {response.status_code})."}
 
-        if response.status_code == 200 and res_data.get("status"):
-            return {
-                "status": "SUCCESS",
-                "payment_url": res_data["data"]["authorization_url"],
-                "reference": reference,
-                "gross_amount": float(gross_naira),
-                "net_amount": float(net_target),
-                "fee_amount": float(fee_amount)
-            }
+        checkout_url = (response_data.get("data") or {}).get("link")
+        if response.status_code not in (200, 201) or response_data.get("status") != "success" or not checkout_url:
+            db.session.rollback()
+            logger.warning("Flutterwave checkout initialization failed: %s", response_data.get("message"))
+            return {"status": "FAILED", "reason": response_data.get("message") or "Unable to initialize Flutterwave checkout."}
 
+        db.session.commit()
         return {
-            "status": "FAILED",
-            "reason": res_data.get("message", "Unable to initialize Paystack payment.")
+            "status": "SUCCESS",
+            "payment_url": checkout_url,
+            "reference": reference,
+            "gross_amount": float(gross_naira),
+            "net_amount": float(net_target),
+            "fee_amount": float(fee_amount),
         }
-    except requests.RequestException as e:
-        logger.error(f"Payment Link Generation Error: {e}")
-        return {
-            "status": "FAILED",
-            "reason": f"Network error connecting to payment gateway: {str(e)}"
-        }
+    except requests.RequestException as exc:
+        db.session.rollback()
+        logger.error("Flutterwave checkout request failed: %s", exc)
+        return {"status": "FAILED", "reason": "Could not connect to the payment service. Please try again."}
+    except Exception:
+        db.session.rollback()
+        logger.exception("Unexpected Flutterwave checkout initialization error.")
+        return {"status": "FAILED", "reason": "Unable to initialize payment. Please try again."}
