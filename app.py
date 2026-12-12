@@ -1155,8 +1155,10 @@ def initialize_payment():
     if not phone or not email or amount <= 0:
         return jsonify({"status": "FAILED", "reason": "phone, email, and a positive amount are required"}), 400
 
-    get_or_create_user(phone)
-    result = generate_payment_link(email, amount, phone, pass_fee_to_user=True)
+    user = get_or_create_user(phone)
+    if user is None:
+        return jsonify({"status": "FAILED", "reason": "A valid WAJ VTU wallet could not be found for this phone number."}), 400
+    result = generate_payment_link(email, amount, user.phone, pass_fee_to_user=True)
     if result.get("status") != "SUCCESS":
         return jsonify(result), 502
     return jsonify(result), 200
