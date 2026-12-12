@@ -96,7 +96,9 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
     )
     db.session.add(pending)
     try:
-        db.session.flush()
+        # Persist the reference before contacting the gateway so callbacks and
+        # webhooks can always reconcile against a committed pending deposit.
+        db.session.commit()
         payload = {
             "tx_ref": reference,
             "amount": f"{gross_naira:.2f}",
@@ -131,16 +133,18 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         try:
             response_data = response.json()
         except ValueError:
-            db.session.rollback()
+            pending.status = "FAILED"
+            pending.description = "Flutterwave checkout initialization returned an invalid response"
+            db.session.commit()
             return {"status": "FAILED", "reason": f"Invalid payment gateway response (HTTP {response.status_code})."}
 
         checkout_url = (response_data.get("data") or {}).get("link")
         if response.status_code not in (200, 201) or response_data.get("status") != "success" or not checkout_url:
-            db.session.rollback()
+            pending.status = "FAILED"
+            pending.description = "Flutterwave checkout initialization failed"
+            db.session.commit()
             logger.warning("Flutterwave checkout initialization failed: %s", response_data.get("message"))
             return {"status": "FAILED", "reason": response_data.get("message") or "Unable to initialize Flutterwave checkout."}
-
-        db.session.commit()
         return {
             "status": "SUCCESS",
             "payment_url": checkout_url,
@@ -150,10 +154,10 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             "fee_amount": float(fee_amount),
         }
     except requests.RequestException as exc:
-        db.session.rollback()
+        # A timeout can occur after Flutterwave accepted the request. Keep the
+        # pending reference so a late webhook can still be verified safely.
         logger.error("Flutterwave checkout request failed: %s", exc)
         return {"status": "FAILED", "reason": "Could not connect to the payment service. Please try again."}
     except Exception:
-        db.session.rollback()
         logger.exception("Unexpected Flutterwave checkout initialization error.")
         return {"status": "FAILED", "reason": "Unable to initialize payment. Please try again."}
