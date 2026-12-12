@@ -1094,6 +1094,15 @@ def _handle_flutterwave_payment(data):
     if tx.status == "SUCCESS" and metadata.get("credited") is True:
         return jsonify({"status": "ok", "duplicate": True, "credited_amount": str(tx.amount)}), 200
 
+    # A verified provider event must never revive a locally failed or unrelated
+    # transaction. Only a pending deposit created by this checkout flow is creditable.
+    if tx.type != "DEPOSIT" or tx.status != "PENDING":
+        app.logger.warning(
+            "Flutterwave payment rejected for non-pending deposit %s (type=%s status=%s)",
+            reference, tx.type, tx.status,
+        )
+        return jsonify({"status": "error", "reason": "Payment reference is not an eligible pending deposit"}), 409
+
     if str(data.get("status") or "").lower() != "successful":
         return jsonify({"status": "pending", "reason": "Flutterwave has not confirmed a successful payment"}), 202
 
