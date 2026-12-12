@@ -1164,7 +1164,7 @@ def initialize_payment():
         amount = Decimal(str(payload.get("amount", "0")))
     except Exception:
         amount = Decimal("0")
-    if not phone or not email or amount <= 0:
+    if not phone or not email or not amount.is_finite() or amount <= 0:
         return jsonify({"status": "FAILED", "reason": "phone, email, and a positive amount are required"}), 400
 
     user = get_or_create_user(phone)
