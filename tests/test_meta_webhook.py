@@ -926,6 +926,77 @@ def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatc
         assert tx.meta_data["credited"] is True
 
 
+def test_flutterwave_credit_survives_notification_failure(client, monkeypatch):
+    import app as app_module
+    import json
+    import services.user_notification_service as notification_service
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123460,
+            "tx_ref": reference,
+            "status": "successful",
+            "currency": "NGN",
+            "amount": 102.04,
+        },
+    )
+    monkeypatch.setattr(
+        notification_service,
+        "create_user_notification",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("notification store unavailable")),
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000098",
+            phone="2348000000098",
+            name="Notification Failure User",
+            wallet_balance=Decimal("0.00"),
+            email="notify-failure@example.com",
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        user_id = user.id
+        tx = app_module.Transaction(
+            user_id=user.id,
+            reference="WAJ_FLW_NOTIFY_FAIL_1001",
+            amount=Decimal("100.00"),
+            type="DEPOSIT",
+            recipient=user.phone,
+            status="PENDING",
+            description="Flutterwave wallet funding",
+            meta_data={
+                "payment_provider": "flutterwave",
+                "flutterwave": {
+                    "payment_source": "whatsapp",
+                    "gross_amount": "102.04",
+                    "net_credit_amount": "100.00",
+                    "fee_amount": "2.04",
+                    "currency": "NGN",
+                },
+            },
+        )
+        app_module.db.session.add(tx)
+        app_module.db.session.commit()
+
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        data=json.dumps({"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_NOTIFY_FAIL_1001"}}),
+        headers={"Content-Type": "application/json", "verif-hash": "test-webhook-hash"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["credited_amount"] == "100.00"
+    with app_module.app.app_context():
+        refreshed = app_module.db.session.get(app_module.User, user_id)
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_NOTIFY_FAIL_1001").one()
+        assert refreshed.wallet_balance == Decimal("100.00")
+        assert tx.status == "SUCCESS"
+        assert tx.meta_data["credited"] is True
+
+
 def test_flutterwave_webhook_rejects_invalid_signature(client, monkeypatch):
     import app as app_module
     monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "expected-hash")
