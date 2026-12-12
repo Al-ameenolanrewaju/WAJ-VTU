@@ -17,7 +17,7 @@ from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
 from provider import verify_smartcard, verify_meter, fetch_cable_plans, fetch_data_variations, fetch_education_packages
-from wallet_service import generate_payment_link
+from wallet_service import generate_payment_link, get_payment_fee_tiers
 
 web_bp = Blueprint("web", __name__)
 
@@ -780,4 +780,12 @@ def fund_wallet():
 
         return redirect(result["payment_url"], code=303)
 
-    return render_template("web/fund_wallet.html", user=user)
+    fee_tiers = [
+        {
+            "min_amount": float(tier.min_amount),
+            "max_amount": float(tier.max_amount) if tier.max_amount is not None else None,
+            "fee_percentage": float(tier.fee_percentage),
+        }
+        for tier in get_payment_fee_tiers()
+    ]
+    return render_template("web/fund_wallet.html", user=user, fee_tiers=fee_tiers)
