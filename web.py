@@ -775,7 +775,7 @@ def fund_wallet():
             payment_source="website",
         )
         if result.get("status") != "SUCCESS":
-            flash(result.get("reason", "Could not create the Paystack payment link."), "error")
+            flash(result.get("reason", "Could not create the Flutterwave payment link."), "error")
             return redirect(url_for("web.fund_wallet"))
 
         return redirect(result["payment_url"], code=303)
