@@ -7,6 +7,7 @@ pricing, wallet debits, provider calls and refunds behave identically on
 both surfaces and can't drift apart.
 """
 import secrets
+import logging
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
@@ -20,6 +21,7 @@ from provider import verify_smartcard, verify_meter, fetch_cable_plans, fetch_da
 from wallet_service import generate_payment_link, get_payment_fee_tiers
 
 web_bp = Blueprint("web", __name__)
+wallet_funding_logger = logging.getLogger("web.wallet_funding")
 
 SAVED_SERVICE_TYPES = {"airtime", "electricity", "cable"}
 
@@ -767,6 +769,10 @@ def fund_wallet():
             flash("Enter a valid funding amount.", "error")
             return redirect(url_for("web.fund_wallet"))
 
+        wallet_funding_logger.info(
+            "Wallet funding request received (user_id=%s, amount=%s, payment_source=website).",
+            user.id, amount,
+        )
         result = generate_payment_link(
             user.email,
             amount,
@@ -774,10 +780,19 @@ def fund_wallet():
             pass_fee_to_user=True,
             payment_source="website",
         )
-        if result.get("status") != "SUCCESS":
+        result_status = result.get("status")
+        if result_status != "SUCCESS":
+            wallet_funding_logger.warning(
+                "Wallet funding checkout was not initialized (user_id=%s, result_status=%s, reason=%s).",
+                user.id, result_status, str(result.get("reason") or "unspecified")[:180],
+            )
             flash(result.get("reason", "Could not create the Flutterwave payment link."), "error")
             return redirect(url_for("web.fund_wallet"))
 
+        wallet_funding_logger.info(
+            "Wallet funding checkout initialized; redirecting to hosted checkout (user_id=%s, reference=%s).",
+            user.id, result.get("reference"),
+        )
         return redirect(result["payment_url"], code=303)
 
     fee_tiers = [
