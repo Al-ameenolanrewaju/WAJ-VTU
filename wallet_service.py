@@ -28,22 +28,52 @@ DEFAULT_PAYMENT_TIERS = [
 
 
 
-def is_valid_flutterwave_checkout_url(value):
-    """Accept only HTTPS hosted checkout URLs on Flutterwave-owned hostnames."""
+def describe_flutterwave_checkout_url(value):
+    """Return safe checkout URL diagnostics without exposing its path or query."""
+    diagnostics = {
+        "scheme": "missing",
+        "host": "missing",
+        "port": None,
+        "https": False,
+        "flutterwave_host": False,
+        "valid": False,
+    }
     if not isinstance(value, str) or not value.strip():
-        return False
+        return diagnostics
     try:
         parsed = urlsplit(value.strip())
+        scheme = (parsed.scheme or "").lower()
         hostname = (parsed.hostname or "").lower()
-        return bool(
-            parsed.scheme.lower() == "https"
+        diagnostics.update({
+            "scheme": scheme or "missing",
+            "host": hostname or "missing",
+            "https": scheme == "https",
+            "flutterwave_host": (
+                hostname == "checkout.flutterwave.com"
+                or hostname.endswith(".flutterwave.com")
+            ),
+        })
+        try:
+            port = parsed.port
+            diagnostics["port"] = port
+            port_valid = port in (None, 443)
+        except ValueError:
+            port_valid = False
+        diagnostics["valid"] = bool(
+            diagnostics["https"]
             and parsed.username is None
             and parsed.password is None
-            and (hostname == "checkout.flutterwave.com" or hostname.endswith(".flutterwave.com"))
-            and parsed.port in (None, 443)
+            and diagnostics["flutterwave_host"]
+            and port_valid
         )
     except (TypeError, ValueError):
-        return False
+        return diagnostics
+    return diagnostics
+
+
+def is_valid_flutterwave_checkout_url(value):
+    """Accept only HTTPS hosted checkout URLs on Flutterwave-owned hostnames."""
+    return describe_flutterwave_checkout_url(value)["valid"]
 
 
 def get_payment_fee_tiers():
@@ -198,10 +228,14 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
             metadata["flutterwave"] = flutterwave_meta
             pending.meta_data = metadata
             db.session.commit()
+            diagnostics = describe_flutterwave_checkout_url(checkout_url)
             logger.error(
                 "Flutterwave returned an invalid checkout destination "
-                "(reference=%s, http_status=%s, url_valid=false); keeping deposit pending.",
-                reference, response.status_code,
+                "(reference=%s, http_status=%s, scheme=%s, host=%s, port=%s, "
+                "https=%s, flutterwave_host=%s, valid=%s); keeping deposit pending.",
+                reference, response.status_code, diagnostics["scheme"],
+                diagnostics["host"], diagnostics["port"], diagnostics["https"],
+                diagnostics["flutterwave_host"], diagnostics["valid"],
             )
             return {
                 "status": "FAILED",

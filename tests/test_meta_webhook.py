@@ -2109,3 +2109,38 @@ def test_flutterwave_initialization_failures_do_not_credit_or_hide_ambiguous_out
         user = app_module.db.session.get(app_module.User, user_id)
         assert transaction.status == expected_transaction_status
         assert user.wallet_balance == Decimal("25.00")
+
+
+def test_invalid_flutterwave_checkout_logs_only_safe_destination_diagnostics(client, monkeypatch, caplog):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    phone = "234" + uuid.uuid4().hex[:10]
+    checkout_url = "https://evil.example/private-checkout?access_token=do-not-log"
+
+    class FakeResponse:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+        def json(self):
+            return {"status": "success", "data": {"link": checkout_url}}
+
+    monkeypatch.setattr(wallet_service.requests, "post", lambda *args, **kwargs: FakeResponse())
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Safe Diagnostics", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        result = wallet_service.generate_payment_link(user.email, Decimal("500.00"), phone)
+        assert result["status"] == "FAILED"
+
+    diagnostics = "\n".join(record.getMessage() for record in caplog.records if record.name == "wallet_service")
+    assert "scheme=https" in diagnostics
+    assert "host=evil.example" in diagnostics
+    assert "flutterwave_host=False" in diagnostics
+    assert "valid=False" in diagnostics
+    assert "private-checkout" not in diagnostics
+    assert "access_token" not in diagnostics
+    assert "do-not-log" not in diagnostics

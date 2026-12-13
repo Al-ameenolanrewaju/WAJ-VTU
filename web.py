@@ -18,7 +18,7 @@ from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
 from provider import verify_smartcard, verify_meter, fetch_cable_plans, fetch_data_variations, fetch_education_packages
-from wallet_service import generate_payment_link, get_payment_fee_tiers, is_valid_flutterwave_checkout_url
+from wallet_service import generate_payment_link, get_payment_fee_tiers, describe_flutterwave_checkout_url
 
 web_bp = Blueprint("web", __name__)
 wallet_funding_logger = logging.getLogger("web.wallet_funding")
@@ -854,38 +854,21 @@ def fund_wallet():
 
         # Log only non-sensitive redirect diagnostics. Never log the checkout URL,
         # path, query string, or provider token because the URL grants payment access.
-        from urllib.parse import urlsplit
         payment_url = str(result.get("payment_url") or "").strip()
-        checkout_url_valid = False
-        try:
-            parsed_checkout = urlsplit(payment_url)
-            checkout_scheme = (parsed_checkout.scheme or "").lower()
-            checkout_host = (parsed_checkout.hostname or "").lower()
-            checkout_port = parsed_checkout.port
-            checkout_is_https = checkout_scheme == "https"
-            checkout_host_is_flutterwave = (
-                checkout_host == "checkout.flutterwave.com"
-                or checkout_host.endswith(".flutterwave.com")
-            )
-            checkout_url_valid = is_valid_flutterwave_checkout_url(payment_url)
-            wallet_funding_logger.info(
-                "Wallet funding redirect diagnostics (user_id=%s, reference=%s, "
-                "scheme=%s, host=%s, https=%s, flutterwave_host=%s, valid=%s).",
-                user.id,
-                result.get("reference"),
-                checkout_scheme or "missing",
-                checkout_host or "missing",
-                checkout_is_https,
-                checkout_host_is_flutterwave,
-                checkout_url_valid,
-            )
-        except (TypeError, ValueError):
-            wallet_funding_logger.warning(
-                "Wallet funding redirect diagnostics failed to parse checkout URL "
-                "(user_id=%s, reference=%s).",
-                user.id,
-                result.get("reference"),
-            )
+        checkout_diagnostics = describe_flutterwave_checkout_url(payment_url)
+        checkout_url_valid = checkout_diagnostics["valid"]
+        wallet_funding_logger.info(
+            "Wallet funding redirect diagnostics (user_id=%s, reference=%s, "
+            "scheme=%s, host=%s, port=%s, https=%s, flutterwave_host=%s, valid=%s).",
+            user.id,
+            result.get("reference"),
+            checkout_diagnostics["scheme"],
+            checkout_diagnostics["host"],
+            checkout_diagnostics["port"],
+            checkout_diagnostics["https"],
+            checkout_diagnostics["flutterwave_host"],
+            checkout_url_valid,
+        )
         if not checkout_url_valid:
             wallet_funding_logger.error(
                 "Refusing unsafe Flutterwave redirect (user_id=%s, reference=%s).",
