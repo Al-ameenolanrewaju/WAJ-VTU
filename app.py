@@ -3003,7 +3003,8 @@ def admin_dashboard():
         </div>
         <div class="card">
             <h3>Cash Flow Outflow</h3>
-            <p>₦{today_outflow:,.2f}</p>            <small>Today's service costs · Lifetime: ₦{total_outflow:,.2f}</small>
+            <p>₦{today_outflow:,.2f}</p>
+            <small>Today's service costs · Lifetime: ₦{total_outflow:,.2f}</small>
         </div>
     </div>
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px;">
