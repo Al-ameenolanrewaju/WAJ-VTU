@@ -179,7 +179,7 @@ def process_referral_reward_for_transaction(transaction):
     if referral.status != "PENDING":
         return False, f"Referral status is {referral.status}, not eligible."
 
-    referrer = User.query.get(referral.referrer_id)
+    referrer = db.session.get(User, referral.referrer_id)
     if not referrer:
         return False, "Referrer account not found."
 
