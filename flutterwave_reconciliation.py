@@ -51,6 +51,8 @@ def register_reconciliation_route(app, db, Transaction):
                     payload = {}
                 data = payload.get("data") if isinstance(payload, dict) else {}
                 data = data if isinstance(data, dict) else {}
+                raw_message = payload.get("message") if isinstance(payload, dict) else None
+                provider_message = " ".join(str(raw_message or "").split())[:160] or None
                 provider_status = str(data.get("status") or "").strip().lower()
                 provider_tx_ref = str(data.get("tx_ref") or "").strip()
                 provider_currency = str(data.get("currency") or "").strip().upper()
@@ -85,6 +87,7 @@ def register_reconciliation_route(app, db, Transaction):
                     "local_status": tx.status,
                     "provider_outcome": outcome,
                     "provider_http_status": response.status_code,
+                    "provider_error": provider_message if response.status_code >= 400 else None,
                     "provider_status": provider_status or None,
                     "reference_matches": provider_tx_ref == reference if provider_tx_ref else False,
                     "currency_matches": provider_currency == "NGN" if provider_currency else False,
