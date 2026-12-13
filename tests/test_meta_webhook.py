@@ -202,7 +202,7 @@ def test_saved_service_belongs_to_logged_in_user(client):
     response = client.post(f"/saved-services/{saved_id}/delete")
     assert response.status_code == 302
     with app_module.app.app_context():
-        assert app_module.SavedService.query.get(saved_id) is None
+        assert db.session.get(app_module.SavedService, saved_id) is None
 
 
 def test_meta_message_payload_is_accepted(client):
@@ -664,7 +664,7 @@ def test_whatsapp_link_token_links_different_number_to_website_account():
         assert token
         assert app_module.claim_whatsapp_link_token("2348000000002", token) is True
 
-        refreshed = app_module.User.query.get(website_user.id)
+        refreshed = app_module.db.session.get(User, website_user.id)
         assert refreshed.whatsapp_id == "2348000000002"
         assert refreshed.phone == "2348000000001"
 
@@ -1737,7 +1737,7 @@ def test_admin_support_desk_ticket_management_reply_and_resolve(monkeypatch, cli
         assert tkt_resolved.status == "RESOLVED"
         assert tkt_resolved.resolved_at is not None
 
-        cust_updated = app_module.User.query.get(cust_id)
+        cust_updated = app_module.db.session.get(User, cust_id)
         assert cust_updated.is_escalated is False
 
 
