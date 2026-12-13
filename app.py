@@ -116,6 +116,9 @@ app.config['RESEND_FROM_EMAIL'] = RESEND_FROM_EMAIL
 # 2. Bind the single db instance from models.py to app
 db.init_app(app)
 
+# Temporary read-only Flutterwave verification for allowlisted sandbox references.
+import flutterwave_reconciliation  # noqa: E402,F401
+
 from auth import auth_bp  # noqa: E402
 app.register_blueprint(auth_bp)
 # web.py imports `app` from this module, so it must be imported after `app`
@@ -997,8 +1000,7 @@ def require_admin_auth():
     website_user = db.session.get(User, website_user_id)
     if website_user and ADMIN_EMAIL and (website_user.email or "").strip().lower() == ADMIN_EMAIL:
         record_admin_audit(website_user.email, "login", True, "Successful website admin login")
-        return None
-    record_admin_audit(
+        return None    record_admin_audit(
         website_user.email if website_user else "unknown",
         "login",
         False,
@@ -1997,8 +1999,7 @@ ADMIN_BASE_TEMPLATE = """
             gap: 8px;
             flex-wrap: wrap;
         }
-        .btn-admin-action {
-            display: inline-flex;
+        .btn-admin-action {            display: inline-flex;
             align-items: center;
             gap: 6px;
             padding: 8px 14px;
@@ -2998,7 +2999,6 @@ def admin_dashboard():
             <p>₦{today_outflow:,.2f}</p>            <small>Today's service costs · Lifetime: ₦{total_outflow:,.2f}</small>
         </div>
     </div>
-
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px;">
         <div class="admin-panel-card">
             <div class="admin-panel-header">
@@ -3997,7 +3997,6 @@ def admin_support():
     total_count = SupportTicket.query.count()    open_count = SupportTicket.query.filter_by(status="OPEN").count()
     in_progress_count = SupportTicket.query.filter_by(status="IN_PROGRESS").count()
     resolved_count = SupportTicket.query.filter_by(status="RESOLVED").count()
-
     query = SupportTicket.query
     if status_filter in ["OPEN", "IN_PROGRESS", "RESOLVED"]:
         query = query.filter_by(status=status_filter)
