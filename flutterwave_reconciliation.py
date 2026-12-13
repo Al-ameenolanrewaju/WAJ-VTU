@@ -72,7 +72,7 @@ def verify_pending_flutterwave_references():
             provider_currency = str(data.get("currency") or "").strip().upper()
             provider_amount = data.get("amount")
             try:
-                amount_matches = provider_amount is not None and round(float(provider_amount), 2) == round(float(tx.meta_data.get("gross_amount", tx.amount)), 2)
+                meta = tx.meta_data if isinstance(tx.meta_data, dict) else {}\n                flw_meta = meta.get("flutterwave") if isinstance(meta.get("flutterwave"), dict) else {}\n                expected_amount = flw_meta.get("gross_amount", tx.amount)\n                amount_matches = provider_amount is not None and round(float(provider_amount), 2) == round(float(expected_amount), 2)
             except (TypeError, ValueError, AttributeError):
                 amount_matches = False
 
