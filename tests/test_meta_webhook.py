@@ -2058,3 +2058,54 @@ def test_funding_form_posts_natively_and_service_worker_does_not_intercept_post(
 
     service_worker = Path("static/service-worker.js").read_text(encoding="utf-8")
     assert "if (event.request.method !== 'GET') return;" in service_worker
+
+
+@pytest.mark.parametrize(
+    "failure_mode,expected_transaction_status",
+    [
+        ("http_error", "FAILED"),
+        ("malformed_json", "PENDING"),
+        ("timeout", "PENDING"),
+    ],
+)
+def test_flutterwave_initialization_failures_do_not_credit_or_hide_ambiguous_outcomes(
+    client, monkeypatch, failure_mode, expected_transaction_status
+):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Initialization Failure", wallet_balance=Decimal("25.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+
+        if failure_mode == "timeout":
+            def fake_post(*args, **kwargs):
+                raise requests.Timeout("simulated timeout")
+        else:
+            class FakeResponse:
+                status_code = 503 if failure_mode == "http_error" else 200
+                headers = {"Content-Type": "application/json"}
+                def json(self):
+                    if failure_mode == "malformed_json":
+                        raise ValueError("invalid json")
+                    return {"status": "error", "data": {}}
+            def fake_post(*args, **kwargs):
+                return FakeResponse()
+
+        monkeypatch.setattr(wallet_service.requests, "post", fake_post)
+        result = wallet_service.generate_payment_link(
+            user.email, Decimal("500.00"), phone, payment_source="website"
+        )
+
+        assert result["status"] == "FAILED"
+        transaction = app_module.Transaction.query.filter_by(user_id=user_id).one()
+        user = app_module.db.session.get(app_module.User, user_id)
+        assert transaction.status == expected_transaction_status
+        assert user.wallet_balance == Decimal("25.00")
