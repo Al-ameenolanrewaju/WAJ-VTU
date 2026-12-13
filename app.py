@@ -96,9 +96,9 @@ BRIDGE_URL = (
     else f"{BRIDGE_BASE_URL.rstrip('/')}/api/sendText"
 )
 BRIDGE_API_TOKEN = os.getenv("BRIDGE_API_TOKEN", "")
-PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY", "")
+FLUTTERWAVE_SECRET_KEY = os.getenv("FLW_SECRET_KEY", "")
 APP_BASE_URL = (os.getenv("APP_BASE_URL") or os.getenv("PUBLIC_BASE_URL") or "http://localhost:5000").rstrip("/")
-PAYSTACK_CALLBACK_URL = os.getenv("PAYSTACK_CALLBACK_URL") or f"{APP_BASE_URL}/payments/paystack/callback"
+FLUTTERWAVE_CALLBACK_URL = os.getenv("FLUTTERWAVE_CALLBACK_URL") or f"{APP_BASE_URL}/payments/flutterwave/callback"
 META_API_TOKEN = os.getenv("META_API_TOKEN", "").strip()
 META_PHONE_NUMBER_ID = os.getenv("META_PHONE_NUMBER_ID", "").strip()
 META_API_VERSION = os.getenv("META_API_VERSION", "v20.0").strip()
@@ -115,6 +115,13 @@ app.config['RESEND_FROM_EMAIL'] = RESEND_FROM_EMAIL
 
 # 2. Bind the single db instance from models.py to app
 db.init_app(app)
+
+# Temporary read-only Flutterwave verification route; sandbox-only guard is enforced in handler.
+from flutterwave_reconciliation import register_reconciliation_route  # noqa: E402
+register_reconciliation_route(app, db, Transaction)
+
+# Temporary read-only Flutterwave verification for allowlisted sandbox references.
+import flutterwave_reconciliation  # noqa: E402,F401
 
 from auth import auth_bp  # noqa: E402
 app.register_blueprint(auth_bp)
@@ -227,8 +234,8 @@ def track_visitor_traffic():
         "/manifest.webmanifest",
         "/health",
         "/webhook",
-        "/payments/paystack/webhook",
-        "/payments/paystack/callback",
+        "/payments/flutterwave/webhook",
+        "/payments/flutterwave/callback",
         "/api/",
         "/admin",
     )
@@ -795,7 +802,7 @@ def add_security_headers(response):
         "object-src 'none'; "
         "base-uri 'self'; "
         f"frame-ancestors {frame_ancestor}; "
-        "form-action 'self' https://wajvtu.com.ng https://checkout.paystack.com; "
+        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com https://checkout-v2.dev-flutterwave.com; "
         "upgrade-insecure-requests"
     )
     if request.path.endswith("service-worker.js"):
@@ -971,48 +978,6 @@ def reconcile_deposit_transaction(transaction):
     return True
 
 
-def reconcile_successful_deposit(user, tx, net_credit, paid_gross, data):
-    """Apply the wallet credit once and mark the transaction as credited."""
-    meta = dict(tx.meta_data or {})
-    if meta.get("credited") is True:
-        return False
-
-    user.wallet_balance += Decimal(str(net_credit))
-    meta.update({
-        "gross_amount": str(paid_gross),
-        "net_amount": str(net_credit),
-        "paystack": data,
-        "credited": True,
-        "credited_at": datetime.now(timezone.utc).isoformat(),
-    })
-    tx.amount = Decimal(str(net_credit)).quantize(Decimal("0.01"))
-    tx.type = "DEPOSIT"
-    tx.recipient = user.phone
-    tx.status = "SUCCESS"
-    tx.description = f"Paystack deposit; gross paid NGN {paid_gross:,.2f}"
-    tx.meta_data = meta
-    try:
-        from services.user_notification_service import create_user_notification
-        create_user_notification(
-            user.id,
-            "Wallet Credited Successfully 💰",
-            f"₦{Decimal(str(net_credit)):,.2f} has been added to your wallet via Paystack.",
-            "WALLET_CREDIT",
-            "/transactions"
-        )
-    except Exception:
-        pass
-    db.session.commit()
-    return True
-
-
-def verify_paystack_signature(raw_body, signature):
-    expected = hmac.new(
-        PAYSTACK_SECRET_KEY.encode("utf-8"), raw_body, hashlib.sha512
-    ).hexdigest()
-    return bool(signature) and hmac.compare_digest(expected, signature)
-
-
 def record_admin_audit(username, action, success, reason=None):
     username = (username or "unknown").strip()[:100]
     reason = (reason or ("Successful admin action" if success else "Admin action failed")).strip()[:255]
@@ -1040,7 +1005,6 @@ def require_admin_auth():
     if website_user and ADMIN_EMAIL and (website_user.email or "").strip().lower() == ADMIN_EMAIL:
         record_admin_audit(website_user.email, "login", True, "Successful website admin login")
         return None
-
     record_admin_audit(
         website_user.email if website_user else "unknown",
         "login",
@@ -1094,148 +1058,197 @@ def validate_csrf_token():
         abort(403)
 
 
-def verify_paystack_transaction(reference):
-    """Fetch the authoritative checkout result for browser callbacks."""
+def verify_flutterwave_transaction(reference):
+    """Fetch the authoritative Flutterwave transaction by our unique tx_ref."""
+    secret = os.getenv("FLW_SECRET_KEY", "").strip()
+    if not secret:
+        app.logger.error("Flutterwave verification unavailable: FLW_SECRET_KEY is not configured.")
+        return None
     try:
         response = requests.get(
-            f"https://api.paystack.co/transaction/verify/{quote(reference, safe='')}",
-            headers={"Authorization": f"Bearer {PAYSTACK_SECRET_KEY}"},
-            timeout=15,
+            "https://api.flutterwave.com/v3/transactions/verify_by_reference",
+            params={"tx_ref": reference},
+            headers={"Authorization": f"Bearer {secret}", "Accept": "application/json"},
+            timeout=20,
         )
-        data = response.json()
-        if response.status_code == 200 and data.get("status") and data.get("data", {}).get("status") == "success":
-            return data["data"]
-        app.logger.warning("Paystack verification failed for reference=%s: %s", reference, data.get("message"))
+        payload = response.json()
+        data = payload.get("data") or {}
+        if response.status_code == 200 and payload.get("status") == "success":
+            return data
+        app.logger.warning("Flutterwave verification failed for tx_ref=%s: %s", reference, payload.get("message"))
     except (requests.RequestException, ValueError) as exc:
-        app.logger.error("Paystack verification error for reference=%s: %s", reference, exc)
+        app.logger.error("Flutterwave verification error for tx_ref=%s: %s", reference, exc)
     return None
+
+
+def _handle_flutterwave_payment(data):
+    """Credit a pending wallet deposit only after authoritative provider verification."""
+    reference = str(data.get("tx_ref") or "").strip()
+    if not reference:
+        return jsonify({"status": "error", "reason": "Missing transaction reference"}), 400
+
+    tx = Transaction.query.filter_by(reference=reference).with_for_update().first()
+    if tx is None:
+        app.logger.warning("Flutterwave payment has no matching pending WAJ transaction: %s", reference)
+        return jsonify({"status": "error", "reason": "Unknown payment reference"}), 404
+
+    metadata = dict(tx.meta_data or {})
+    payment_meta = dict(metadata.get("flutterwave") or {})
+    if metadata.get("payment_provider") != "flutterwave" or not payment_meta:
+        return jsonify({"status": "error", "reason": "Payment reference is not a Flutterwave wallet deposit"}), 400
+
+    if tx.status == "SUCCESS" and metadata.get("credited") is True:
+        return jsonify({"status": "ok", "duplicate": True, "credited_amount": str(tx.amount)}), 200
+
+    # A verified provider event must never revive a locally failed or unrelated
+    # transaction. Only a pending deposit created by this checkout flow is creditable.
+    if tx.type != "DEPOSIT" or tx.status != "PENDING":
+        app.logger.warning(
+            "Flutterwave payment rejected for non-pending deposit %s (type=%s status=%s)",
+            reference, tx.type, tx.status,
+        )
+        return jsonify({"status": "error", "reason": "Payment reference is not an eligible pending deposit"}), 409
+
+    if str(data.get("status") or "").lower() != "successful":
+        return jsonify({"status": "pending", "reason": "Flutterwave has not confirmed a successful payment"}), 202
+
+    if str(data.get("tx_ref") or "") != reference or str(data.get("currency") or "").upper() != "NGN":
+        return jsonify({"status": "error", "reason": "Payment reference or currency does not match"}), 400
+
+    try:
+        paid_amount = Decimal(str(data.get("amount", "0"))).quantize(Decimal("0.01"))
+        expected_gross = Decimal(str(payment_meta.get("gross_amount", "0"))).quantize(Decimal("0.01"))
+        net_credit = Decimal(str(payment_meta.get("net_credit_amount", "0"))).quantize(Decimal("0.01"))
+    except Exception:
+        return jsonify({"status": "error", "reason": "Invalid verified payment amount"}), 400
+
+    if paid_amount != expected_gross or expected_gross <= 0 or net_credit <= 0 or net_credit > expected_gross:
+        app.logger.warning("Flutterwave amount mismatch for %s: paid=%s expected=%s", reference, paid_amount, expected_gross)
+        return jsonify({"status": "error", "reason": "Verified payment amount does not match the pending deposit"}), 400
+
+    user = db.session.get(User, tx.user_id)
+    if user is None:
+        return jsonify({"status": "error", "reason": "Wallet owner could not be found"}), 404
+
+    user.wallet_balance += net_credit
+    metadata.update({
+        "payment_provider": "flutterwave",
+        "flutterwave": {**payment_meta, "verified_transaction": data},
+        "gross_amount": str(paid_amount),
+        "net_amount": str(net_credit),
+        "credited": True,
+        "credited_at": datetime.now(timezone.utc).isoformat(),
+    })
+    tx.amount = net_credit
+    tx.status = "SUCCESS"
+    tx.description = f"Flutterwave wallet deposit; gross paid NGN {paid_amount:,.2f}"
+    tx.meta_data = metadata
+    # Commit the financial state before attempting any best-effort notification.
+    # The notification helper commits/rolls back the shared SQLAlchemy session;
+    # it must never be able to roll back a wallet credit after we report success.
+    db.session.commit()
+    try:
+        from services.user_notification_service import create_user_notification
+        create_user_notification(
+            user.id,
+            "Wallet Credited Successfully 💰",
+            f"₦{net_credit:,.2f} has been added to your wallet via Flutterwave.",
+            "WALLET_CREDIT",
+            "/transactions"
+        )
+    except Exception:
+        app.logger.exception("Could not create wallet-credit notification for %s", reference)
+    return jsonify({"status": "ok", "credited_amount": str(net_credit)}), 200
 
 
 @app.route("/payments/initialize", methods=["POST"])
 def initialize_payment():
-    payload = request.get_json() or {}
+    payload = request.get_json(silent=True) or {}
     phone = str(payload.get("phone", "")).strip()
     email = str(payload.get("email", "")).strip()
     try:
         amount = Decimal(str(payload.get("amount", "0")))
     except Exception:
         amount = Decimal("0")
-
-    if not phone or not email or amount <= 0:
+    if not phone or not email or not amount.is_finite() or amount <= 0:
         return jsonify({"status": "FAILED", "reason": "phone, email, and a positive amount are required"}), 400
 
     user = get_or_create_user(phone)
-    result = generate_payment_link(email, amount, phone, pass_fee_to_user=True)
+    if user is None:
+        return jsonify({"status": "FAILED", "reason": "A valid WAJ VTU wallet could not be found for this phone number."}), 400
+    result = generate_payment_link(email, amount, user.phone, pass_fee_to_user=True)
     if result.get("status") != "SUCCESS":
         return jsonify(result), 502
-
     return jsonify(result), 200
 
 
-@app.route("/payments/paystack/callback", methods=["GET"])
-def paystack_callback():
-    reference = request.args.get("reference") or request.args.get("trxref")
-    if reference:
-        verified_data = verify_paystack_transaction(reference)
-        if verified_data:
-            _handle_checkout_link_charge(verified_data)
-        transaction = Transaction.query.filter_by(reference=reference).first()
-        if transaction and transaction.status == "SUCCESS":
-            payment_data = (transaction.meta_data or {}).get("paystack") or {}
-            payment_source = (payment_data.get("metadata") or {}).get("payment_source")
-            if payment_source == "website":
-                return redirect(url_for("web.dashboard"), code=302)
-            user_phone = normalize_phone_number((transaction.recipient or "").strip() or (transaction.user.phone if transaction.user else ""))
-            payment_meta = dict(transaction.meta_data or {})
-            if user_phone and not payment_meta.get("whatsapp_return_notified"):
-                wallet_message = f"✅ Wallet funding successful. NGN {transaction.amount:,.2f} has been added to your WAJ VTU wallet."
-                send_whatsapp_message(user_phone, wallet_message)
-                payment_meta["whatsapp_return_notified"] = True
-                transaction.meta_data = payment_meta
-                db.session.commit()
-            return_message = quote("Wallet funded successfully. You can continue your purchase here.")
-            bot_phone = normalize_phone_number(WHATSAPP_BOT_PHONE)
-            whatsapp_link = f"https://wa.me/{bot_phone}?text={return_message}" if bot_phone else "https://wa.me/"
-            return redirect(whatsapp_link, code=302)
-        return render_template_string("<h2>Payment is being processed</h2><p>Your transaction is still pending confirmation.</p><a href=\"/\">Refresh</a>")
-    return render_template_string("<h2>Payment status unavailable</h2><p>The Paystack callback did not include a valid reference.</p>")
+@app.route("/payments/flutterwave/callback", methods=["GET"])
+def flutterwave_callback():
+    reference = str(request.args.get("tx_ref") or "").strip()
+    if not reference:
+        return render_template_string("<h2>Payment status unavailable</h2><p>The payment callback did not include a valid reference.</p>")
+
+    verified_data = verify_flutterwave_transaction(reference)
+    if verified_data:
+        _handle_flutterwave_payment(verified_data)
+
+    transaction = Transaction.query.filter_by(reference=reference).first()
+    if transaction and transaction.status == "SUCCESS":
+        payment_meta = (transaction.meta_data or {}).get("flutterwave") or {}
+        if payment_meta.get("payment_source") == "website":
+            return redirect(url_for("web.dashboard"), code=302)
+        user_phone = normalize_phone_number(transaction.recipient or (transaction.user.phone if transaction.user else ""))
+        tx_meta = dict(transaction.meta_data or {})
+        if user_phone and not tx_meta.get("whatsapp_return_notified"):
+            send_whatsapp_message(user_phone, f"✅ Wallet funding successful. NGN {transaction.amount:,.2f} has been added to your WAJ VTU wallet.")
+            tx_meta["whatsapp_return_notified"] = True
+            transaction.meta_data = tx_meta
+            db.session.commit()
+        bot_phone = normalize_phone_number(WHATSAPP_BOT_PHONE)
+        return redirect(
+            f"https://wa.me/{bot_phone}?text={quote('Wallet funded successfully. You can continue your purchase here.')}",
+            code=302,
+        )
+    return render_template_string("<h2>Payment is being processed</h2><p>Your transaction is awaiting Flutterwave confirmation. You can safely return to WAJ VTU.</p><a href=\"/\">Return home</a>")
 
 
-@app.route("/payments/paystack/webhook", methods=["POST"])
-def paystack_webhook():
-    raw_body = request.get_data()
-    signature = request.headers.get("x-paystack-signature", "")
-    if not verify_paystack_signature(raw_body, signature):
-        return jsonify({"status": "error", "reason": "Invalid signature"}), 401
+@app.route("/payments/flutterwave/webhook", methods=["POST"])
+def flutterwave_webhook():
+    expected_hash = os.getenv("FLW_WEBHOOK_SECRET_HASH", "").strip()
+    received_hash = request.headers.get("verif-hash", "").strip()
+    if not expected_hash or not received_hash or not hmac.compare_digest(expected_hash, received_hash):
+        return jsonify({"status": "error", "reason": "Invalid webhook signature"}), 401
 
     event = request.get_json(silent=True) or {}
-    if event.get("event") != "charge.success":
-        return jsonify({"status": "ignored"}), 200
-
     data = event.get("data") or {}
+    reference = str(data.get("tx_ref") or "").strip()
+    if not reference:
+        return jsonify({"status": "ignored", "reason": "No transaction reference"}), 200
 
-    return _handle_checkout_link_charge(data)
+    verified_data = verify_flutterwave_transaction(reference)
+    if not verified_data:
+        # Temporary provider/network failures should be retried by Flutterwave.
+        return jsonify({"status": "pending", "reason": "Could not verify payment with Flutterwave"}), 503
 
-
-def _handle_checkout_link_charge(data):
-    reference = str(data.get("reference", "")).strip()
-    metadata = data.get("metadata") or {}
-    phone = str(metadata.get("phone_number", "")).strip()
-    try:
-        paid_gross = (Decimal(str(data.get("amount", 0))) / Decimal("100")).quantize(Decimal("0.01"))
-        net_credit = Decimal(str(metadata.get("net_credit_amount", paid_gross))).quantize(Decimal("0.01"))
-    except Exception:
-        return jsonify({"status": "error", "reason": "Invalid payment amount"}), 400
-
-    if not reference or not phone or paid_gross <= 0 or net_credit <= 0 or net_credit > paid_gross:
-        return jsonify({"status": "error", "reason": "Invalid payment payload"}), 400
-
-    normalized_phone = normalize_phone_number(phone)
-    if not normalized_phone:
-        return jsonify({"status": "error", "reason": "Missing or invalid phone number in Paystack metadata"}), 400
-
-    user = User.query.filter_by(whatsapp_id=normalized_phone).first() or User.query.filter_by(phone=normalized_phone).first()
-    if not user:
-        user = User.query.filter_by(whatsapp_id=phone).first() or User.query.filter_by(phone=phone).first()
-    if not user:
-        if not ALLOW_DB_MUTATIONS:
-            return jsonify({"status": "error", "reason": "User creation disabled"}), 400
-        user = User(phone=normalized_phone, whatsapp_id=normalized_phone, wallet_balance=Decimal("0.00"))
-        db.session.add(user)
-        db.session.commit()
-    else:
-        if user.whatsapp_id != normalized_phone:
-            user.whatsapp_id = normalized_phone
-        if user.phone != normalized_phone:
-            user.phone = normalized_phone
-        db.session.commit()
-
-    tx = Transaction.query.filter_by(reference=reference).first()
-    if tx is None:
-        tx = Transaction(
-            user=user,
-            reference=reference,
-            amount=net_credit,
-            type="DEPOSIT",
-            recipient=phone,
-            status="SUCCESS",
-            description=f"Paystack deposit; gross paid NGN {paid_gross:,.2f}",
-            meta_data={},
+    result = _handle_flutterwave_payment(verified_data)
+    response, status_code = result
+    if 400 <= status_code < 500:
+        # The webhook was authenticated and the transaction was independently
+        # verified. These are terminal business rejections (unknown reference,
+        # amount/currency mismatch, or ineligible local transaction), not
+        # transient delivery failures. Acknowledge them to prevent endless
+        # provider retries while preserving the rejection reason in the body.
+        rejection = response.get_json(silent=True) or {}
+        app.logger.warning(
+            "Acknowledging rejected Flutterwave webhook for %s: %s",
+            reference, rejection.get("reason", "terminal payment rejection"),
         )
-        db.session.add(tx)
-    else:
-        if tx.status == "SUCCESS":
-            if not (tx.meta_data or {}).get("credited"):
-                reconcile_successful_deposit(user, tx, net_credit, paid_gross, data)
-            return jsonify({"status": "ok", "duplicate": True, "credited_amount": str(net_credit)}), 200
-        tx.amount = net_credit
-        tx.type = "DEPOSIT"
-        tx.recipient = phone
-        tx.status = "SUCCESS"
-        tx.description = f"Paystack deposit; gross paid NGN {paid_gross:,.2f}"
-
-    reconcile_successful_deposit(user, tx, net_credit, paid_gross, data)
-    return jsonify({"status": "ok", "credited_amount": str(net_credit)}), 200
+        return jsonify({
+            "status": "rejected",
+            "reference": reference,
+            "reason": rejection.get("reason", "Payment event was rejected"),
+        }), 200
+    return result
 
 
 def _format_meta_recipient(recipient):
@@ -2994,7 +3007,6 @@ def admin_dashboard():
             <small>Today's service costs · Lifetime: ₦{total_outflow:,.2f}</small>
         </div>
     </div>
-
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px;">
         <div class="admin-panel-card">
             <div class="admin-panel-header">
@@ -3994,7 +4006,6 @@ def admin_support():
     open_count = SupportTicket.query.filter_by(status="OPEN").count()
     in_progress_count = SupportTicket.query.filter_by(status="IN_PROGRESS").count()
     resolved_count = SupportTicket.query.filter_by(status="RESOLVED").count()
-
     query = SupportTicket.query
     if status_filter in ["OPEN", "IN_PROGRESS", "RESOLVED"]:
         query = query.filter_by(status=status_filter)
@@ -4405,14 +4416,14 @@ def admin_settings():
         <button type="submit" style="margin-top:15px;">Save Markups</button>
     </form>
 
-    <h2 style="margin:30px 0 20px;">Paystack Fee Tiers</h2>
+    <h2 style="margin:30px 0 20px;">Flutterwave Fee Tiers</h2>
     <form method="POST" action="/admin/settings">
         <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
         <table>
             <thead><tr><th>Tier</th><th>Fee %</th></tr></thead>
             <tbody>{fee_rows}</tbody>
         </table>
-        <button type="submit" style="margin-top:15px;">Save Paystack Tiers</button>
+        <button type="submit" style="margin-top:15px;">Save Flutterwave Tiers</button>
     </form>
 
     <h3 style="margin:30px 0 12px;">Fee Preview</h3>

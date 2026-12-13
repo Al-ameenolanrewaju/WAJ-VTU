@@ -349,6 +349,7 @@ def test_data_purchase_applies_margin_from_selected_plan(monkeypatch, client):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -375,11 +376,9 @@ def test_data_purchase_applies_margin_from_selected_plan(monkeypatch, client):
             return {"status": "SUCCESS", "reference": "DATA-TEST"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(
-            app_module,
-            "get_markup",
-            lambda service_type, base_amount: base_amount * Decimal("0.10"),
-        )
+        test_markup = lambda service_type, base_amount: base_amount * Decimal("0.10")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
 
         result = chat_agent.execute_tool(
             app_module.app,
@@ -407,6 +406,7 @@ def test_data_purchase_accepts_normalized_plan_aliases(monkeypatch):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -432,7 +432,9 @@ def test_data_purchase_accepts_normalized_plan_aliases(monkeypatch):
             return {"status": "SUCCESS", "reference": "DATA-ALIAS-TEST"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
 
         result = chat_agent.execute_tool(
             app_module.app,
@@ -457,6 +459,7 @@ def test_data_purchase_requires_explicit_confirmation(monkeypatch):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -484,7 +487,9 @@ def test_data_purchase_requires_explicit_confirmation(monkeypatch):
             return {"status": "SUCCESS", "reference": "DATA-PENDING-CONFIRM"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
 
         result = chat_agent.execute_tool(
             app_module.app,
@@ -509,6 +514,7 @@ def test_yes_reply_confirms_pending_data_purchase(monkeypatch):
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -540,7 +546,9 @@ def test_yes_reply_confirms_pending_data_purchase(monkeypatch):
             return {"status": "SUCCESS", "reference": "CONFIRMED-DATA"}
 
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
         monkeypatch.setattr(chat_agent, "get_groq_client", lambda: None)
 
         sent = []
@@ -556,6 +564,7 @@ def test_handle_chat_message_auto_buys_data_when_plan_and_phone_are_sent_togethe
     import app as app_module
     import chat_agent
     import provider
+    import services.pricing_service as pricing_service
 
     with app_module.app.app_context():
         user = app_module.User(
@@ -589,7 +598,9 @@ def test_handle_chat_message_auto_buys_data_when_plan_and_phone_are_sent_togethe
             "variation_amount": "450.00",
         }])
         monkeypatch.setattr(provider, "process_data_purchase", fake_purchase)
-        monkeypatch.setattr(app_module, "get_markup", lambda service_type, base_amount: Decimal("0.00"))
+        test_markup = lambda service_type, base_amount: Decimal("0.00")
+        monkeypatch.setattr(app_module, "get_markup", test_markup)
+        monkeypatch.setattr(pricing_service, "get_markup", test_markup)
         monkeypatch.setattr(chat_agent, "get_groq_client", lambda: None)
 
         sent = []
@@ -775,159 +786,405 @@ def test_admin_dashboard_shows_timestamps(client):
     assert b"Joined" in users_response.data
 
 
-def test_paystack_webhook_credits_balance_and_shows_in_admin_dashboard(client):
+def test_flutterwave_checkout_creates_pending_wallet_deposit(client, monkeypatch):
     import app as app_module
-    import hashlib
-    import hmac
-    import json
+    import wallet_service
 
-    app_module.ADMIN_USERNAME = "admin"
-    app_module.ADMIN_PASSWORD = "secret"
-    app_module.PAYSTACK_SECRET_KEY = "test-secret"
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_CALLBACK_URL", "https://wajvtu.test/payments/flutterwave/callback")
+    captured = {}
+    class FakeResponse:
+        status_code = 200
+        def json(self):
+            return {"status": "success", "data": {"link": "https://checkout.flutterwave.com/test-link"}}
+    def fake_post(url, json, headers, timeout):
+        captured.update({"url": url, "payload": json, "headers": headers, "timeout": timeout})
+        return FakeResponse()
+    monkeypatch.setattr(wallet_service.requests, "post", fake_post)
 
     with app_module.app.app_context():
-        app_module.db.session.query(app_module.Transaction).delete()
-        app_module.db.session.query(app_module.User).delete()
-
-        app_module.ADMIN_EMAIL = "admin@example.com"
         user = app_module.User(
-            whatsapp_id="2348000000000",
-            phone="2348000000000",
-            name="Demo Wallet User",
-            wallet_balance=Decimal("0.00"),
-            email="admin@example.com"
+            whatsapp_id="2348000000101", phone="2348000000101",
+            email="checkout@example.com", name="Checkout Test",
+            wallet_balance=Decimal("50.00"),
         )
         app_module.db.session.add(user)
         app_module.db.session.commit()
-        user_id = user.id
-        
-    with client.session_transaction() as session:
-        session["user_id"] = user_id
+        result = wallet_service.generate_payment_link(
+            user.email, Decimal("200.00"), user.phone,
+            pass_fee_to_user=True, payment_source="website",
+        )
+        assert result["status"] == "SUCCESS"
+        assert result["payment_url"] == "https://checkout.flutterwave.com/test-link"
+        tx = app_module.Transaction.query.filter_by(reference=result["reference"]).one()
+        assert tx.status == "PENDING"
+        assert tx.amount == Decimal("200.00")
+        assert tx.meta_data["payment_provider"] == "flutterwave"
+        assert captured["url"] == "https://api.flutterwave.com/v3/payments"
+        assert captured["payload"]["currency"] == "NGN"
+        assert captured["payload"]["redirect_url"].endswith("/payments/flutterwave/callback")
+        assert captured["payload"]["tx_ref"] == result["reference"]
+        assert captured["headers"]["Authorization"] == "Bearer flw-test-secret"
 
-    payload = {
-        "event": "charge.success",
-        "data": {
-            "reference": "DEP_TEST_1001",
-            "amount": 20000,
-            "metadata": {
-                "phone_number": "2348000000000",
-                "net_credit_amount": "200.00",
-                "fee_amount": "5.00",
-            },
+
+def test_flutterwave_webhook_rejects_amount_mismatch_without_credit(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123459, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 999.00,
         },
-    }
-    body = json.dumps(payload).encode("utf-8")
-    signature = hmac.new(b"test-secret", body, hashlib.sha512).hexdigest()
-
-    response = client.post(
-        "/payments/paystack/webhook",
-        data=body,
-        headers={"Content-Type": "application/json", "x-paystack-signature": signature},
     )
-
-    assert response.status_code == 200
-    assert response.get_json()["status"] == "ok"
-
     with app_module.app.app_context():
-        refreshed = app_module.User.query.filter_by(whatsapp_id="2348000000000").first()
-        assert refreshed is not None
-        assert refreshed.wallet_balance == Decimal("200.00")
-        tx = app_module.Transaction.query.filter_by(reference="DEP_TEST_1001").first()
-        assert tx is not None
-        assert tx.status == "SUCCESS"
-
-    dashboard_response = client.get(
-        "/admin/dashboard",
-    )
-    assert dashboard_response.status_code == 200
-    assert b"DEP_TEST_1001" in dashboard_response.data
-
-
-def test_paystack_success_callback_redirects_to_whatsapp(client):
-    import app as app_module
-
-    with app_module.app.app_context():
-        app_module.db.session.query(app_module.Transaction).delete()
-        app_module.db.session.query(app_module.User).delete()
-
         user = app_module.User(
-            whatsapp_id="2348000000000",
-            phone="2348000000000",
-            name="Demo Wallet User",
-            wallet_balance=Decimal("0.00"),
-        )
-        app_module.db.session.add(user)
-        app_module.db.session.flush()
-
-        tx = app_module.Transaction(
-            user_id=user.id,
-            reference="DEP_REDIRECT_1001",
-            amount=Decimal("200.00"),
-            type="DEPOSIT",
-            recipient="2348000000000",
-            status="SUCCESS",
-            description="Paystack wallet funding",
-            meta_data={"credited": True},
-        )
-        app_module.db.session.add(tx)
-        app_module.db.session.commit()
-
-    response = client.get("/payments/paystack/callback?reference=DEP_REDIRECT_1001")
-
-    assert response.status_code == 302
-    assert response.headers["Location"].startswith("https://wa.me/")
-
-
-def test_paystack_success_callback_redirects_website_payment_to_dashboard(client):
-    import app as app_module
-
-    with app_module.app.app_context():
-        app_module.db.session.query(app_module.Transaction).delete()
-        app_module.db.session.query(app_module.User).delete()
-
-        user = app_module.User(
-            whatsapp_id="2348000000000",
-            phone="2348000000000",
-            name="Website Wallet User",
+            whatsapp_id="2348000000102", phone="2348000000102",
             wallet_balance=Decimal("0.00"),
         )
         app_module.db.session.add(user)
         app_module.db.session.flush()
         app_module.db.session.add(app_module.Transaction(
-            user_id=user.id,
-            reference="DEP_WEBSITE_1001",
-            amount=Decimal("200.00"),
-            type="DEPOSIT",
-            recipient=user.phone,
-            status="SUCCESS",
-            description="Paystack wallet funding",
-            meta_data={
-                "credited": True,
-                "paystack": {"metadata": {"payment_source": "website"}},
-            },
+            user_id=user.id, reference="WAJ_FLW_MISMATCH_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="PENDING", description="Flutterwave wallet funding",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "whatsapp", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
+        ))
+        app_module.db.session.commit()
+        user_id = user.id
+
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_MISMATCH_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "rejected"
+    assert "amount does not match" in response.get_json()["reason"]
+    with app_module.app.app_context():
+        user = app_module.db.session.get(app_module.User, user_id)
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_MISMATCH_1001").one()
+        assert user.wallet_balance == Decimal("0.00")
+        assert tx.status == "PENDING"
+
+
+
+def test_flutterwave_webhook_does_not_revive_failed_deposit(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123461, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000199", phone="2348000000199",
+            wallet_balance=Decimal("10.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        user_id = user.id
+        app_module.db.session.add(app_module.Transaction(
+            user_id=user.id, reference="WAJ_FLW_FAILED_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="FAILED", description="Flutterwave checkout initialization failed",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "website", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
         ))
         app_module.db.session.commit()
 
-    response = client.get("/payments/paystack/callback?reference=DEP_WEBSITE_1001")
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_FAILED_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "rejected"
+    assert "eligible pending deposit" in response.get_json()["reason"]
+    with app_module.app.app_context():
+        user = app_module.db.session.get(app_module.User, user_id)
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_FAILED_1001").one()
+        assert user.wallet_balance == Decimal("10.00")
+        assert tx.status == "FAILED"
+        assert tx.meta_data.get("credited") is not True
 
+def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatch):
+    import app as app_module
+    import json
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123456,
+            "tx_ref": reference,
+            "status": "successful",
+            "currency": "NGN",
+            "amount": 205.13,
+        },
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000000",
+            phone="2348000000000",
+            name="Demo Wallet User",
+            wallet_balance=Decimal("0.00"),
+            email="demo@example.com",
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        tx = app_module.Transaction(
+            user_id=user.id,
+            reference="WAJ_FLW_TEST_1001",
+            amount=Decimal("200.00"),
+            type="DEPOSIT",
+            recipient=user.phone,
+            status="PENDING",
+            description="Flutterwave wallet funding",
+            meta_data={
+                "payment_provider": "flutterwave",
+                "flutterwave": {
+                    "payment_source": "whatsapp",
+                    "gross_amount": "205.13",
+                    "net_credit_amount": "200.00",
+                    "fee_amount": "5.13",
+                    "currency": "NGN",
+                },
+            },
+        )
+        app_module.db.session.add(tx)
+        app_module.db.session.commit()
+        user_id = user.id
+
+    body = json.dumps({"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_TEST_1001"}})
+    headers = {"Content-Type": "application/json", "verif-hash": "test-webhook-hash"}
+    first = client.post("/payments/flutterwave/webhook", data=body, headers=headers)
+    second = client.post("/payments/flutterwave/webhook", data=body, headers=headers)
+
+    assert first.status_code == 200
+    assert first.get_json()["credited_amount"] == "200.00"
+    assert second.status_code == 200
+    assert second.get_json()["duplicate"] is True
+    with app_module.app.app_context():
+        refreshed = app_module.db.session.get(app_module.User, user_id)
+        assert refreshed.wallet_balance == Decimal("200.00")
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_TEST_1001").first()
+        assert tx.status == "SUCCESS"
+        assert tx.meta_data["credited"] is True
+
+
+def test_flutterwave_credit_survives_notification_failure(client, monkeypatch):
+    import app as app_module
+    import json
+    import services.user_notification_service as notification_service
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123460,
+            "tx_ref": reference,
+            "status": "successful",
+            "currency": "NGN",
+            "amount": 102.04,
+        },
+    )
+    monkeypatch.setattr(
+        notification_service,
+        "create_user_notification",
+        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError("notification store unavailable")),
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000098",
+            phone="2348000000098",
+            name="Notification Failure User",
+            wallet_balance=Decimal("0.00"),
+            email="notify-failure@example.com",
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        user_id = user.id
+        tx = app_module.Transaction(
+            user_id=user.id,
+            reference="WAJ_FLW_NOTIFY_FAIL_1001",
+            amount=Decimal("100.00"),
+            type="DEPOSIT",
+            recipient=user.phone,
+            status="PENDING",
+            description="Flutterwave wallet funding",
+            meta_data={
+                "payment_provider": "flutterwave",
+                "flutterwave": {
+                    "payment_source": "whatsapp",
+                    "gross_amount": "102.04",
+                    "net_credit_amount": "100.00",
+                    "fee_amount": "2.04",
+                    "currency": "NGN",
+                },
+            },
+        )
+        app_module.db.session.add(tx)
+        app_module.db.session.commit()
+
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        data=json.dumps({"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_NOTIFY_FAIL_1001"}}),
+        headers={"Content-Type": "application/json", "verif-hash": "test-webhook-hash"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["credited_amount"] == "100.00"
+    with app_module.app.app_context():
+        refreshed = app_module.db.session.get(app_module.User, user_id)
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_NOTIFY_FAIL_1001").one()
+        assert refreshed.wallet_balance == Decimal("100.00")
+        assert tx.status == "SUCCESS"
+        assert tx.meta_data["credited"] is True
+
+
+def test_flutterwave_webhook_acknowledges_unknown_verified_reference(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123462, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_UNKNOWN_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "rejected"
+    assert response.get_json()["reason"] == "Unknown payment reference"
+
+
+def test_flutterwave_webhook_returns_retryable_status_when_provider_verification_fails(client, monkeypatch):
+    import app as app_module
+
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "test-webhook-hash")
+    monkeypatch.setattr(app_module, "verify_flutterwave_transaction", lambda reference: None)
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_RETRY_1001"}},
+        headers={"verif-hash": "test-webhook-hash"},
+    )
+    assert response.status_code == 503
+    assert response.get_json()["status"] == "pending"
+
+
+def test_flutterwave_webhook_rejects_invalid_signature(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setenv("FLW_WEBHOOK_SECRET_HASH", "expected-hash")
+    response = client.post(
+        "/payments/flutterwave/webhook",
+        json={"event": "charge.completed", "data": {"tx_ref": "WAJ_FLW_INVALID"}},
+        headers={"verif-hash": "wrong-hash"},
+    )
+    assert response.status_code == 401
+
+
+def test_flutterwave_success_callback_redirects_to_whatsapp(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123457, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    monkeypatch.setattr(app_module, "send_whatsapp_message", lambda *args: True)
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000001",
+            phone="2348000000001",
+            name="Demo Wallet User",
+            wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        app_module.db.session.add(app_module.Transaction(
+            user_id=user.id, reference="WAJ_FLW_REDIRECT_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="PENDING", description="Flutterwave wallet funding",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "whatsapp", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
+        ))
+        app_module.db.session.commit()
+    response = client.get("/payments/flutterwave/callback?tx_ref=WAJ_FLW_REDIRECT_1001")
+    assert response.status_code == 302
+    assert "wa.me" in response.headers["Location"]
+
+
+def test_flutterwave_success_callback_redirects_website_payment_to_dashboard(client, monkeypatch):
+    import app as app_module
+    monkeypatch.setattr(
+        app_module,
+        "verify_flutterwave_transaction",
+        lambda reference: {
+            "id": 123458, "tx_ref": reference, "status": "successful",
+            "currency": "NGN", "amount": 205.13,
+        },
+    )
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="2348000000002", phone="2348000000002",
+            name="Website Wallet User", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.flush()
+        app_module.db.session.add(app_module.Transaction(
+            user_id=user.id, reference="WAJ_FLW_WEBSITE_1001",
+            amount=Decimal("200.00"), type="DEPOSIT", recipient=user.phone,
+            status="PENDING", description="Flutterwave wallet funding",
+            meta_data={"payment_provider": "flutterwave", "flutterwave": {
+                "payment_source": "website", "gross_amount": "205.13",
+                "net_credit_amount": "200.00", "fee_amount": "5.13", "currency": "NGN"
+            }},
+        ))
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    response = client.get("/payments/flutterwave/callback?tx_ref=WAJ_FLW_WEBSITE_1001")
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/dashboard")
 
 
-def test_dynamic_paystack_fee_tiers_are_admin_editable(client):
+def test_dynamic_flutterwave_fee_tiers_are_admin_editable(client):
     import app as app_module
-    from wallet_service import calculate_paystack_gross
+    from wallet_service import calculate_payment_gross
 
     app_module.ADMIN_USERNAME = "admin"
     app_module.ADMIN_PASSWORD = "secret"
-
     with app_module.app.app_context():
-        app_module.ADMIN_EMAIL = "admin@example.com"
+        app_module.ADMIN_EMAIL = f"admin-{uuid.uuid4().hex[:10]}@example.com"
         user = app_module.User(
-            whatsapp_id="admin-123",
-            phone="2348000000002",
-            name="Admin User",
-            email="admin@example.com"
+            whatsapp_id=f"admin-{uuid.uuid4().hex[:10]}", phone="2348000000002",
+            name="Admin User", email=app_module.ADMIN_EMAIL
         )
         app_module.db.session.add(user)
         app_module.db.session.query(app_module.PaymentFeeTier).delete()
@@ -939,19 +1196,14 @@ def test_dynamic_paystack_fee_tiers_are_admin_editable(client):
         app_module.db.session.commit()
         user_id = user.id
 
-    assert calculate_paystack_gross(Decimal("500.00")) == Decimal("512.82")
-    assert calculate_paystack_gross(Decimal("5000.00")) == Decimal("5076.14")
-    assert calculate_paystack_gross(Decimal("25000.00")) == Decimal("25252.53")
-
+    assert calculate_payment_gross(Decimal("500.00")) == Decimal("512.82")
+    assert calculate_payment_gross(Decimal("5000.00")) == Decimal("5076.14")
+    assert calculate_payment_gross(Decimal("25000.00")) == Decimal("25252.53")
     with client.session_transaction() as session:
         session["user_id"] = user_id
-
-    response = client.get(
-        "/admin/settings",
-    )
-
+    response = client.get("/admin/settings")
     assert response.status_code == 200
-    assert b"Paystack Fee Tiers" in response.data
+    assert b"Flutterwave Fee Tiers" in response.data
     assert b"Below 1000" in response.data
     assert b"More than 20,000" in response.data
 
@@ -1690,3 +1942,230 @@ def test_pending_electricity_confirmation_sends_token_to_whatsapp(monkeypatch):
 
 
 
+
+
+def test_flutterwave_initialization_requires_valid_hosted_checkout_url(client, monkeypatch):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_CALLBACK_URL", "https://wajvtu.test/payments/flutterwave/callback")
+
+    class FakeResponse:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+
+        def json(self):
+            return {"status": "success", "data": {"link": "https://evil.example/checkout"}}
+
+    monkeypatch.setattr(wallet_service.requests, "post", lambda *args, **kwargs: FakeResponse())
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Invalid Checkout", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        result = wallet_service.generate_payment_link(user.email, Decimal("500.00"), phone, payment_source="website")
+        assert result["status"] == "FAILED"
+        tx = app_module.Transaction.query.filter_by(reference=result["reference"]).one()
+        assert tx is not None
+        assert tx.status == "PENDING"
+        assert tx.meta_data["flutterwave"]["initialization_diagnostic"]["validation"] == "missing_or_invalid_checkout_url"
+
+
+@pytest.mark.parametrize("checkout_url", [
+    "https://checkout.flutterwave.com/session/token",
+    "https://subdomain.flutterwave.com/pay",
+    "https://checkout-v2.dev-flutterwave.com/session/token",
+])
+def test_wallet_funding_returns_303_to_flutterwave_checkout(client, monkeypatch, checkout_url):
+    import app as app_module
+    import web as web_module
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Checkout Redirect", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    monkeypatch.setattr(web_module, "generate_payment_link", lambda *args, **kwargs: {
+        "status": "SUCCESS", "payment_url": checkout_url, "reference": "WAJ_FLW_REDIRECT_TEST",
+    })
+
+    response = client.post("/wallet/fund", data={"amount": "500"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["Location"] == checkout_url
+
+
+def test_wallet_funding_refuses_invalid_checkout_redirect(client, monkeypatch):
+    import app as app_module
+    import web as web_module
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Invalid Redirect", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    monkeypatch.setattr(web_module, "generate_payment_link", lambda *args, **kwargs: {
+        "status": "SUCCESS", "payment_url": "", "reference": "WAJ_FLW_EMPTY_REDIRECT_TEST",
+    })
+
+    response = client.post("/wallet/fund", data={"amount": "500"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["Location"].endswith("/wallet/fund")
+    assert "checkout.flutterwave.com" not in response.headers["Location"]
+
+
+def test_funding_form_posts_natively_and_service_worker_does_not_intercept_post(client):
+    import app as app_module
+    from pathlib import Path
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Form Test", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+
+    page = client.get("/wallet/fund")
+    html = page.get_data(as_text=True)
+    assert 'id="fund-wallet-form"' in html
+    assert 'method="POST"' in html
+    assert "Continue to Flutterwave" in html
+
+    base_template = Path("templates/web/base.html").read_text(encoding="utf-8")
+    submit_handler = base_template[base_template.index("document.addEventListener('submit'"):base_template.index("// Client-side GET navigation")]
+    assert "form.method.toUpperCase() === 'GET'" in submit_handler
+    assert "e.preventDefault()" in submit_handler
+    assert "form.method.toUpperCase() === 'POST'" not in submit_handler
+
+    service_worker = Path("static/service-worker.js").read_text(encoding="utf-8")
+    assert "if (event.request.method !== 'GET') return;" in service_worker
+
+
+@pytest.mark.parametrize(
+    "failure_mode,expected_transaction_status",
+    [
+        ("http_error", "FAILED"),
+        ("malformed_json", "PENDING"),
+        ("timeout", "PENDING"),
+    ],
+)
+def test_flutterwave_initialization_failures_do_not_credit_or_hide_ambiguous_outcomes(
+    client, monkeypatch, failure_mode, expected_transaction_status
+):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Initialization Failure", wallet_balance=Decimal("25.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+
+        if failure_mode == "timeout":
+            def fake_post(*args, **kwargs):
+                raise requests.Timeout("simulated timeout")
+        else:
+            class FakeResponse:
+                status_code = 503 if failure_mode == "http_error" else 200
+                headers = {"Content-Type": "application/json"}
+                def json(self):
+                    if failure_mode == "malformed_json":
+                        raise ValueError("invalid json")
+                    return {"status": "error", "data": {}}
+            def fake_post(*args, **kwargs):
+                return FakeResponse()
+
+        monkeypatch.setattr(wallet_service.requests, "post", fake_post)
+        result = wallet_service.generate_payment_link(
+            user.email, Decimal("500.00"), phone, payment_source="website"
+        )
+
+        assert result["status"] == "FAILED"
+        transaction = app_module.Transaction.query.filter_by(user_id=user_id).one()
+        user = app_module.db.session.get(app_module.User, user_id)
+        assert transaction.status == expected_transaction_status
+        assert user.wallet_balance == Decimal("25.00")
+
+
+def test_invalid_flutterwave_checkout_logs_only_safe_destination_diagnostics(client, monkeypatch, caplog):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    phone = "234" + uuid.uuid4().hex[:10]
+    checkout_url = "https://evil.example/private-checkout?access_token=do-not-log"
+
+    class FakeResponse:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+        def json(self):
+            return {"status": "success", "data": {"link": checkout_url}}
+
+    monkeypatch.setattr(wallet_service.requests, "post", lambda *args, **kwargs: FakeResponse())
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Safe Diagnostics", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        result = wallet_service.generate_payment_link(user.email, Decimal("500.00"), phone)
+        assert result["status"] == "FAILED"
+
+    diagnostics = "\n".join(record.getMessage() for record in caplog.records if record.name == "wallet_service")
+    assert "scheme=https" in diagnostics
+    assert "host=evil.example" in diagnostics
+    assert "flutterwave_host=False" in diagnostics
+    assert "valid=False" in diagnostics
+    assert "private-checkout" not in diagnostics
+    assert "access_token" not in diagnostics
+    assert "do-not-log" not in diagnostics
+
+
+def test_flutterwave_dev_checkout_host_is_accepted_only_as_exact_trusted_host():
+    import wallet_service
+
+    assert wallet_service.is_valid_flutterwave_checkout_url(
+        "https://checkout-v2.dev-flutterwave.com/v3/hosted/pay/session"
+    )
+    assert not wallet_service.is_valid_flutterwave_checkout_url(
+        "https://checkout-v2.dev-flutterwave.com.attacker.example/pay"
+    )
+    assert not wallet_service.is_valid_flutterwave_checkout_url(
+        "http://checkout-v2.dev-flutterwave.com/pay"
+    )
+
+
+def test_content_security_policy_allows_flutterwave_sandbox_checkout_redirect(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    policy = response.headers["Content-Security-Policy"]
+    assert (
+        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com "
+        "https://checkout-v2.dev-flutterwave.com;"
+    ) in policy

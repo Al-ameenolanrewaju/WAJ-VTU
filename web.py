@@ -7,6 +7,7 @@ pricing, wallet debits, provider calls and refunds behave identically on
 both surfaces and can't drift apart.
 """
 import secrets
+import logging
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
@@ -17,9 +18,10 @@ from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
 from provider import verify_smartcard, verify_meter, fetch_cable_plans, fetch_data_variations, fetch_education_packages
-from wallet_service import generate_payment_link
+from wallet_service import generate_payment_link, get_payment_fee_tiers, describe_flutterwave_checkout_url
 
 web_bp = Blueprint("web", __name__)
+wallet_funding_logger = logging.getLogger("web.wallet_funding")
 
 SAVED_SERVICE_TYPES = {"airtime", "electricity", "cable"}
 
@@ -750,6 +752,69 @@ def education_page():
 # WALLET FUNDING
 # --------------------------------------------------------------------------
 
+@web_bp.route("/internal/flutterwave/test-verification", methods=["GET"])
+@login_required
+def internal_flutterwave_test_verification():
+    """Read-only verification for the two reported sandbox references; admin only."""
+    import os
+    import requests
+
+    user = current_user()
+    configured_admin = (app.config.get("ADMIN_EMAIL") or os.getenv("ADMIN_EMAIL") or "").strip().lower()
+    if not user or not configured_admin or (user.email or "").strip().lower() != configured_admin:
+        return jsonify({"status": "error", "message": "Not found."}), 404
+
+    secret = os.getenv("FLW_SECRET_KEY", "").strip()
+    if not secret:
+        return jsonify({"status": "error", "message": "Flutterwave test credentials are not configured."}), 503
+
+    references = [
+        "WAJ_FLW_53B9523479DC4D9B",
+        "WAJ_FLW_D74D9EE12EDC488E",
+    ]
+    results = []
+    for reference in references:
+        try:
+            response = requests.get(
+                "https://api.flutterwave.com/v3/transactions/verify_by_reference",
+                params={"tx_ref": reference},
+                headers={
+                    "Authorization": f"Bearer {secret}",
+                    "Accept": "application/json",
+                },
+                timeout=20,
+            )
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = {}
+            data = payload.get("data") if isinstance(payload, dict) else {}
+            data = data if isinstance(data, dict) else {}
+            results.append({
+                "reference": reference,
+                "http_status": response.status_code,
+                "provider_status": payload.get("status") if isinstance(payload, dict) else None,
+                "message": str(payload.get("message") or "")[:180] if isinstance(payload, dict) else "Invalid provider response",
+                "transaction_status": data.get("status"),
+                "tx_ref": data.get("tx_ref"),
+                "amount": data.get("amount"),
+                "currency": data.get("currency"),
+                "transaction_id": data.get("id"),
+            })
+        except requests.RequestException as exc:
+            results.append({
+                "reference": reference,
+                "error": type(exc).__name__,
+                "outcome": "unknown",
+            })
+
+    return jsonify({
+        "mode": "read_only",
+        "wallet_mutations": False,
+        "results": results,
+    }), 200
+
+
 @web_bp.route("/wallet/fund", methods=["GET", "POST"])
 @login_required
 def fund_wallet():
@@ -763,10 +828,14 @@ def fund_wallet():
             amount = Decimal(str(request.form.get("amount", "0"))).quantize(Decimal("0.01"))
         except (InvalidOperation, ValueError):
             amount = Decimal("0")
-        if amount <= 0:
+        if not amount.is_finite() or amount <= 0:
             flash("Enter a valid funding amount.", "error")
             return redirect(url_for("web.fund_wallet"))
 
+        wallet_funding_logger.info(
+            "Wallet funding request received (user_id=%s, amount=%s, payment_source=website).",
+            user.id, amount,
+        )
         result = generate_payment_link(
             user.email,
             amount,
@@ -774,10 +843,51 @@ def fund_wallet():
             pass_fee_to_user=True,
             payment_source="website",
         )
-        if result.get("status") != "SUCCESS":
-            flash(result.get("reason", "Could not create the Paystack payment link."), "error")
+        result_status = result.get("status")
+        if result_status != "SUCCESS":
+            wallet_funding_logger.warning(
+                "Wallet funding checkout was not initialized (user_id=%s, result_status=%s, reason=%s).",
+                user.id, result_status, str(result.get("reason") or "unspecified")[:180],
+            )
+            flash(result.get("reason", "Could not create the Flutterwave payment link."), "error")
             return redirect(url_for("web.fund_wallet"))
 
-        return redirect(result["payment_url"], code=303)
+        # Log only non-sensitive redirect diagnostics. Never log the checkout URL,
+        # path, query string, or provider token because the URL grants payment access.
+        payment_url = str(result.get("payment_url") or "").strip()
+        checkout_diagnostics = describe_flutterwave_checkout_url(payment_url)
+        checkout_url_valid = checkout_diagnostics["valid"]
+        wallet_funding_logger.info(
+            "Wallet funding redirect diagnostics (user_id=%s, reference=%s, "
+            "scheme=%s, host=%s, port=%s, https=%s, flutterwave_host=%s, valid=%s).",
+            user.id,
+            result.get("reference"),
+            checkout_diagnostics["scheme"],
+            checkout_diagnostics["host"],
+            checkout_diagnostics["port"],
+            checkout_diagnostics["https"],
+            checkout_diagnostics["flutterwave_host"],
+            checkout_url_valid,
+        )
+        if not checkout_url_valid:
+            wallet_funding_logger.error(
+                "Refusing unsafe Flutterwave redirect (user_id=%s, reference=%s).",
+                user.id, result.get("reference"),
+            )
+            flash(
+                "Flutterwave did not return a valid hosted checkout link. No wallet credit was added. Please contact support before retrying.",
+                "error",
+            )
+            return redirect(url_for("web.fund_wallet"), code=303)
 
-    return render_template("web/fund_wallet.html", user=user)
+        return redirect(payment_url, code=303)
+
+    fee_tiers = [
+        {
+            "min_amount": float(tier.min_amount),
+            "max_amount": float(tier.max_amount) if tier.max_amount is not None else None,
+            "fee_percentage": float(tier.fee_percentage),
+        }
+        for tier in get_payment_fee_tiers()
+    ]
+    return render_template("web/fund_wallet.html", user=user, fee_tiers=fee_tiers)

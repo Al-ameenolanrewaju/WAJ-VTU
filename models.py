@@ -35,7 +35,7 @@ class User(db.Model):
     state_data = db.Column(db.JSON, default=dict)
     is_escalated = db.Column(db.Boolean, default=False, nullable=False)
 
-    # Paystack Dedicated Virtual Account details
+    # Legacy Paystack virtual-account fields retained for historical account records; no longer used for new payments.
     paystack_customer_code = db.Column(db.String(100), nullable=True)
     dva_account_number = db.Column(db.String(20), nullable=True)
     dva_bank_name = db.Column(db.String(50), nullable=True)
