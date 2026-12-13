@@ -854,7 +854,7 @@ def claim_whatsapp_link_token(phone_number, token):
     if not hmac.compare_digest(expected_signature, signature):
         return False
 
-    user = User.query.get(user_id)
+    user = db.session.get(User, user_id)
     if user is None:
         return False
 
@@ -1640,7 +1640,7 @@ def process_webhook_payload(req_data):
         
         def run_agent_in_background(user_id, message_text, chat_id_str, provider_phone_str):
             with app.app_context():
-                user_obj = User.query.get(user_id)
+                user_obj = db.session.get(User, user_id)
                 if user_obj:
                     import chat_agent
                     chat_agent.handle_chat_message(app, db, user_obj, message_text, chat_id_str, provider_phone_str)
@@ -4632,7 +4632,7 @@ def run_scheduled_tasks():
     
     executed = 0
     for task in tasks:
-        user = User.query.get(task.user_id)
+        user = db.session.get(User, task.user_id)
         if not user:
             continue
             

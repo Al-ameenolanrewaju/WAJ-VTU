@@ -3191,6 +3191,44 @@
       }
     })();
 </script>
+
+{% if session.get('user_id') %}
+<script>
+  window.addEventListener('load', async function () {
+    if (!window.Swal) return;
+    try {
+      const response = await fetch('/admin/marketing/api/announcement/pending', {
+        credentials: 'same-origin',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!response.ok) return;
+      const payload = await response.json();
+      const announcement = payload.announcement;
+      if (!announcement) return;
+
+      const result = await Swal.fire({
+        title: announcement.title || 'Announcement from WAJ VTU',
+        text: announcement.message,
+        icon: 'info',
+        confirmButtonText: "Don't show again",
+        confirmButtonColor: '#09090b',
+        showCloseButton: true,
+        allowEscapeKey: true,
+        allowOutsideClick: true
+      });
+      if (result.isConfirmed) {
+        await fetch('/admin/marketing/api/announcement/' + encodeURIComponent(announcement.id) + '/dismiss', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Accept': 'application/json' }
+        });
+      }
+    } catch (error) {
+      console.error('Could not load login announcement:', error);
+    }
+  });
+</script>
+{% endif %}
 </body>
 </html>
 

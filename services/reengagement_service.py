@@ -217,7 +217,7 @@ def create_reengagement_campaign(segment_key, selected_user_ids=None, channel="B
 
     messages_created = 0
     for target in targets:
-        user = User.query.get(target["id"])
+        user = db.session.get(User, target["id"])
         if not user:
             continue
 
@@ -263,7 +263,7 @@ def create_reengagement_campaign(segment_key, selected_user_ids=None, channel="B
 
 def approve_campaign(campaign_id):
     """Admin approves a draft campaign, setting messages to QUEUED/APPROVED."""
-    campaign = MarketingCampaign.query.get(campaign_id)
+    campaign = db.session.get(MarketingCampaign, campaign_id)
     if not campaign:
         return False, "Campaign not found."
 
@@ -280,7 +280,7 @@ def dispatch_campaign_messages(campaign_id, max_messages=100):
     Executes sending for APPROVED messages in a campaign.
     Respects rate limits and logs every dispatch.
     """
-    campaign = MarketingCampaign.query.get(campaign_id)
+    campaign = db.session.get(MarketingCampaign, campaign_id)
     if not campaign:
         return False, "Campaign not found."
 
@@ -318,7 +318,7 @@ def dispatch_campaign_messages(campaign_id, max_messages=100):
 
 def cancel_campaign(campaign_id):
     """Cancels a campaign and all unsent messages."""
-    campaign = MarketingCampaign.query.get(campaign_id)
+    campaign = db.session.get(MarketingCampaign, campaign_id)
     if not campaign:
         return False, "Campaign not found."
 

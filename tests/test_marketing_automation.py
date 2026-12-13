@@ -114,7 +114,7 @@ def test_registration_with_referral(client):
         assert ref_record.status == "PENDING"
 
         # Verify referrer was NOT rewarded upon registration
-        refreshed_referrer = User.query.get(referrer.id)
+        refreshed_referrer = db.session.get(User, referrer.id)
         assert refreshed_referrer.wallet_balance == Decimal("50.00")
         assert ReferralReward.query.filter_by(referral_id=ref_record.id).first() is None
 
@@ -166,7 +166,7 @@ def test_failed_and_pending_transactions_do_not_reward(client):
 
         ok, _ = process_referral_reward_for_transaction(tx_failed)
         assert ok is False
-        assert User.query.get(referrer.id).wallet_balance == Decimal("0.00")
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("0.00")
 
         # 2. Pending transaction >= 500
         tx_pending = Transaction(
@@ -181,7 +181,7 @@ def test_failed_and_pending_transactions_do_not_reward(client):
 
         ok, _ = process_referral_reward_for_transaction(tx_pending)
         assert ok is False
-        assert User.query.get(referrer.id).wallet_balance == Decimal("0.00")
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("0.00")
 
 
 def test_first_qualifying_transaction_rewards_referrer(client):
@@ -204,7 +204,7 @@ def test_first_qualifying_transaction_rewards_referrer(client):
 
         ok, _ = process_referral_reward_for_transaction(tx_small)
         assert ok is False
-        assert User.query.get(referrer.id).wallet_balance == Decimal("0.00")
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("0.00")
 
         # Qualifying transaction >= 500
         tx_qualifying = Transaction(
@@ -222,7 +222,7 @@ def test_first_qualifying_transaction_rewards_referrer(client):
         assert ok is True
 
         # Check referrer's wallet was credited exactly ₦100
-        refreshed_referrer = User.query.get(referrer.id)
+        refreshed_referrer = db.session.get(User, referrer.id)
         assert refreshed_referrer.wallet_balance == Decimal("100.00")
 
         # Check Referral and ReferralReward records
@@ -263,7 +263,7 @@ def test_second_transaction_does_not_reward_again(client):
         db.session.commit()
         ok1, _ = process_referral_reward_for_transaction(tx1)
         assert ok1 is True
-        assert User.query.get(referrer.id).wallet_balance == Decimal("100.00")
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("100.00")
 
         # Second qualifying transaction
         tx2 = Transaction(
@@ -280,7 +280,7 @@ def test_second_transaction_does_not_reward_again(client):
         assert "Reward already issued" in msg2
 
         # Referrer wallet balance remains ₦100, not ₦200
-        assert User.query.get(referrer.id).wallet_balance == Decimal("100.00")
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("100.00")
 
 
 def test_duplicate_webhook_does_not_double_reward(client):
@@ -307,7 +307,7 @@ def test_duplicate_webhook_does_not_double_reward(client):
         # Immediate retry (simulating duplicate webhook deliver)
         ok2, _ = process_referral_reward_for_transaction(tx)
         assert ok2 is False
-        assert User.query.get(referrer.id).wallet_balance == Decimal("100.00")
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("100.00")
         assert ReferralReward.query.filter_by(referral_id=Referral.query.filter_by(referred_user_id=referred.id).first().id).count() == 1
 
 

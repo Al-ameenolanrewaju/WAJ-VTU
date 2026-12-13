@@ -1,0 +1,43 @@
+name: Admin login announcement tests
+
+on:
+  push:
+    branches:
+      - feat/admin-login-announcement
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "admin_marketing.py"
+      - "templates/web/base.html"
+      - "tests/test_admin_announcements.py"
+      - ".github/workflows/admin-announcement-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  announcement-regression:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: test-secret
+      META_VERIFY_TOKEN: meta-token
+      ALLOW_DB_MUTATIONS: "true"
+      IS_TESTING: "true"
+      DATABASE_URL: sqlite:///test.db
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Run announcement regression tests
+        run: python -m pytest -q tests/test_admin_announcements.py
+      - name: Run full regression suite
+        run: python -m pytest -q

@@ -5,10 +5,10 @@ Customer Re-engagement, Campaign Queue, and Marketing Settings.
 """
 from decimal import Decimal
 from datetime import datetime, date, timezone
-from flask import Blueprint, request, render_template_string, redirect, url_for, flash, jsonify
+from flask import Blueprint, request, render_template_string, redirect, url_for, flash, jsonify, session
 from markupsafe import escape
 
-from models import db, User, Transaction, Referral, ReferralReward, MarketingContent, MarketingCampaign, MarketingMessage
+from models import db, User, Transaction, Referral, ReferralReward, MarketingContent, MarketingCampaign, MarketingMessage, UserNotification
 from services.marketing_settings import (
     get_all_marketing_settings,
     get_marketing_setting,
@@ -51,6 +51,7 @@ def _marketing_subnav(active_subpage):
         ("campaigns", "📬 Campaigns", "/admin/marketing/campaigns"),
         ("push", "🔔 Web Push", "/admin/marketing/push"),
         ("settings", "⚙️ Settings", "/admin/marketing/settings"),
+        ("announcements", "📣 Announcements", "/admin/marketing/announcements"),
     ]
     html = '<div class="admin-subnav-bar">'
     for key, label, url in tabs:
@@ -2107,3 +2108,143 @@ def social_flyer():
     filename = f"waj-vtu-{clean_net}-{fmt}-flyer.png"
     return send_file(buf, mimetype="image/png", as_attachment=download, download_name=filename)
 
+
+# ----------------------------------------------------------------------
+# LOGIN ANNOUNCEMENT
+# ----------------------------------------------------------------------
+@marketing_admin_bp.route("/announcements", methods=["GET", "POST"])
+def announcements():
+    require_admin_auth, record_admin_audit, _, ADMIN_BASE_TEMPLATE = _get_app_helpers()
+    from app import get_csrf_token, validate_csrf_token
+
+    auth_err = require_admin_auth()
+    if auth_err:
+        return auth_err
+
+    errors = []
+    if request.method == "POST":
+        validate_csrf_token()
+        title = (request.form.get("title") or "").strip()[:150]
+        message = (request.form.get("message") or "").strip()
+        enabled = request.form.get("enabled") == "on"
+
+        if enabled and not message:
+            errors.append("Add a message before enabling the announcement.")
+        if len(message) > 4000:
+            errors.append("The announcement message must be 4,000 characters or fewer.")
+
+        if not errors:
+            set_marketing_setting(
+                "LOGIN_ANNOUNCEMENT_TITLE",
+                title or "Announcement from WAJ VTU",
+                "Title shown in the signed-in customer announcement."
+            )
+            set_marketing_setting(
+                "LOGIN_ANNOUNCEMENT_MESSAGE",
+                message,
+                "Message shown to signed-in customers until they dismiss it."
+            )
+            set_marketing_setting(
+                "LOGIN_ANNOUNCEMENT_ENABLED",
+                "true" if enabled else "false",
+                "Whether the admin-managed login announcement is active."
+            )
+            record_admin_audit(
+                session.get("user_id", "admin"),
+                "login_announcement_update",
+                True,
+                "Enabled announcement" if enabled else "Saved announcement as inactive"
+            )
+            flash("Announcement settings saved.", "success")
+            return redirect(url_for("marketing_admin.announcements"))
+
+    title = request.form.get("title", get_marketing_setting("LOGIN_ANNOUNCEMENT_TITLE", "Announcement from WAJ VTU"))
+    message = request.form.get("message", get_marketing_setting("LOGIN_ANNOUNCEMENT_MESSAGE", ""))
+    enabled = request.form.get("enabled") == "on" if request.method == "POST" else get_setting_bool("LOGIN_ANNOUNCEMENT_ENABLED", False)
+    csrf_token = get_csrf_token()
+    error_html = "".join(f'<p style="color:#dc2626;margin:0 0 8px;">{escape(error)}</p>' for error in errors)
+    body = _marketing_subnav("announcements") + f"""
+    <div style="max-width:900px;margin:24px auto;background:#fff;border:1px solid #e4e4e7;border-radius:14px;padding:24px;">
+      <h2 style="margin:0 0 8px;color:#09090b;">Customer login announcement</h2>
+      <p style="color:#71717a;margin:0 0 20px;">Active announcements appear automatically when customers open the site while signed in. Each customer can dismiss the message, and it will stay hidden for that customer.</p>
+      {error_html}
+      <form method="POST">
+        <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
+        <label for="announcement-title" style="display:block;font-weight:700;margin:0 0 6px;">Title</label>
+        <input id="announcement-title" name="title" maxlength="150" value="{escape(title)}" placeholder="Announcement from WAJ VTU" style="width:100%;padding:12px;border:1px solid #d4d4d8;border-radius:8px;margin-bottom:16px;">
+        <label for="announcement-message" style="display:block;font-weight:700;margin:0 0 6px;">Message</label>
+        <textarea id="announcement-message" name="message" maxlength="4000" rows="7" placeholder="Write the message customers should see..." style="width:100%;padding:12px;border:1px solid #d4d4d8;border-radius:8px;margin-bottom:12px;resize:vertical;">{escape(message)}</textarea>
+        <label style="display:flex;align-items:center;gap:9px;margin:0 0 18px;">
+          <input type="checkbox" name="enabled" {'checked' if enabled else ''}>
+          <span><b>Show announcement to customers</b></span>
+        </label>
+        <button type="submit" style="background:#ffdd00;color:#09090b;border:0;border-radius:8px;padding:12px 18px;font-weight:800;cursor:pointer;">Save announcement</button>
+      </form>
+    </div>
+    """
+    return render_template_string(ADMIN_BASE_TEMPLATE, body_content=body, active_page="marketing")
+
+
+@marketing_admin_bp.route("/api/announcement/pending", methods=["GET"])
+def pending_login_announcement():
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"announcement": None})
+
+    if not get_setting_bool("LOGIN_ANNOUNCEMENT_ENABLED", False):
+        return jsonify({"announcement": None})
+
+    title = (get_marketing_setting("LOGIN_ANNOUNCEMENT_TITLE", "Announcement from WAJ VTU") or "").strip()
+    message = (get_marketing_setting("LOGIN_ANNOUNCEMENT_MESSAGE", "") or "").strip()
+    if not message:
+        return jsonify({"announcement": None})
+
+    try:
+        notification = (
+            UserNotification.query
+            .filter_by(
+                user_id=int(user_id),
+                title=title[:150],
+                message=message,
+                notification_type="ANNOUNCEMENT",
+            )
+            .order_by(UserNotification.id.desc())
+            .first()
+        )
+        if notification is None:
+            notification = UserNotification(
+                user_id=int(user_id),
+                title=title[:150],
+                message=message,
+                notification_type="ANNOUNCEMENT",
+                is_read=False,
+            )
+            db.session.add(notification)
+            db.session.commit()
+        if notification.is_read:
+            return jsonify({"announcement": None})
+        return jsonify({"announcement": {
+            "id": notification.id,
+            "title": notification.title,
+            "message": notification.message,
+        }})
+    except Exception:
+        db.session.rollback()
+        return jsonify({"announcement": None}), 500
+
+
+@marketing_admin_bp.route("/api/announcement/<int:notification_id>/dismiss", methods=["POST"])
+def dismiss_login_announcement(notification_id):
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"status": "error", "message": "Login required"}), 401
+    notification = UserNotification.query.filter_by(
+        id=notification_id,
+        user_id=int(user_id),
+        notification_type="ANNOUNCEMENT",
+    ).first()
+    if not notification:
+        return jsonify({"status": "error", "message": "Announcement not found"}), 404
+    notification.is_read = True
+    db.session.commit()
+    return jsonify({"status": "success"})
