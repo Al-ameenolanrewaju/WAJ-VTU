@@ -202,7 +202,7 @@ def test_saved_service_belongs_to_logged_in_user(client):
     response = client.post(f"/saved-services/{saved_id}/delete")
     assert response.status_code == 302
     with app_module.app.app_context():
-        assert db.session.get(app_module.SavedService, saved_id) is None
+        assert app_module.db.session.get(app_module.SavedService, saved_id) is None
 
 
 def test_meta_message_payload_is_accepted(client):
@@ -1737,7 +1737,7 @@ def test_admin_support_desk_ticket_management_reply_and_resolve(monkeypatch, cli
         assert tkt_resolved.status == "RESOLVED"
         assert tkt_resolved.resolved_at is not None
 
-        cust_updated = app_module.db.session.get(User, cust_id)
+        cust_updated = app_module.app_module.db.session.get(app_module.User, cust_id)
         assert cust_updated.is_escalated is False
 
 
