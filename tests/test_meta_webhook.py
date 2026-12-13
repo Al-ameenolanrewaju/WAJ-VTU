@@ -664,7 +664,7 @@ def test_whatsapp_link_token_links_different_number_to_website_account():
         assert token
         assert app_module.claim_whatsapp_link_token("2348000000002", token) is True
 
-        refreshed = app_module.db.session.get(User, website_user.id)
+        refreshed = app_module.db.session.get(app_module.User, website_user.id)
         assert refreshed.whatsapp_id == "2348000000002"
         assert refreshed.phone == "2348000000001"
 
@@ -1737,7 +1737,7 @@ def test_admin_support_desk_ticket_management_reply_and_resolve(monkeypatch, cli
         assert tkt_resolved.status == "RESOLVED"
         assert tkt_resolved.resolved_at is not None
 
-        cust_updated = app_module.app_module.db.session.get(app_module.User, cust_id)
+        cust_updated = app_module.db.session.get(app_module.User, cust_id)
         assert cust_updated.is_escalated is False
 
 
