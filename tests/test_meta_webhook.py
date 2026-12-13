@@ -73,6 +73,7 @@ def test_settle_transaction_records_provider_metadata(client):
     import app as app_module
 
     with app_module.app.app_context():
+        app_module.db.session.query(app_module.UserNotification).delete()
         app_module.db.session.query(app_module.Transaction).delete()
         app_module.db.session.query(app_module.User).delete()
         user = app_module.User(
@@ -83,6 +84,7 @@ def test_settle_transaction_records_provider_metadata(client):
         )
         app_module.db.session.add(user)
         app_module.db.session.commit()
+        user_id = user.id
 
         result = {
             "status": "SUCCESS",
@@ -97,6 +99,21 @@ def test_settle_transaction_records_provider_metadata(client):
         tx = app_module.Transaction.query.filter_by(reference="REF_PROVIDER_TRACE").one()
         assert tx.provider_name == "swiftbills"
         assert tx.provider_reference == "SB-REQ-1001"
+
+        notification = app_module.UserNotification.query.filter_by(
+            user_id=user_id,
+            notification_type="TRANSACTION",
+        ).one()
+        assert notification.title == "Transaction completed successfully"
+        assert "Data purchase completed successfully." in notification.message
+        assert "Amount: ₦250.00" in notification.message
+        assert "Recipient: 2348000000002" in notification.message
+        assert "Reference: REF_PROVIDER_TRACE" in notification.message
+
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    bell_notifications = client.get("/api/notifications").get_json()["notifications"]
+    assert any(item["type"] == "TRANSACTION" for item in bell_notifications)
 
 
 def test_admin_login_and_wallet_adjustment_are_audited(client):

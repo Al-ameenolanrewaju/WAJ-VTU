@@ -945,6 +945,23 @@ def settle_transaction(user, result, amount, transaction_type, recipient, descri
         db.session.add(tx)
         db.session.commit()
         try:
+            amount_text = f"₦{amount:,.2f}"
+            recipient_text = str(recipient or "N/A").strip()
+            transaction_summary = str(description or transaction_type.replace("_", " ").title()).strip()
+            from services.user_notification_service import create_user_notification
+            create_user_notification(
+                user.id,
+                "Transaction completed successfully",
+                f"{transaction_summary} completed successfully.\\n"
+                f"Amount: {amount_text}\\n"
+                f"Recipient: {recipient_text}\\n"
+                f"Reference: {tx.reference}",
+                "TRANSACTION",
+                "/transactions",
+            )
+        except Exception:
+            app.logger.exception("Could not create transaction notification for %s", tx.reference)
+        try:
             from services.referral_service import process_referral_reward_for_transaction
             process_referral_reward_for_transaction(tx)
         except Exception as ref_err:
