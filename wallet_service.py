@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from flask import has_app_context
 
 from models import PaymentFeeTier, User, Transaction, db
+from urllib.parse import urlsplit
 
 load_dotenv()
 
@@ -23,6 +24,26 @@ DEFAULT_PAYMENT_TIERS = [
     {"label": "1000_TO_20000", "min_amount": Decimal("1000.00"), "max_amount": Decimal("19999.99"), "fee_percentage": Decimal("1.50")},
     {"label": "ABOVE_20000", "min_amount": Decimal("20000.00"), "max_amount": None, "fee_percentage": Decimal("1.00")},
 ]
+
+
+
+
+def is_valid_flutterwave_checkout_url(value):
+    """Accept only HTTPS hosted checkout URLs on Flutterwave-owned hostnames."""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        parsed = urlsplit(value.strip())
+        hostname = (parsed.hostname or "").lower()
+        return bool(
+            parsed.scheme.lower() == "https"
+            and parsed.username is None
+            and parsed.password is None
+            and (hostname == "checkout.flutterwave.com" or hostname.endswith(".flutterwave.com"))
+            and parsed.port in (None, 443)
+        )
+    except (TypeError, ValueError):
+        return False
 
 
 def get_payment_fee_tiers():
@@ -146,28 +167,43 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
         try:
             response_data = response.json()
         except ValueError:
-            pending.status = "FAILED"
-            pending.description = "Flutterwave checkout initialization returned an invalid response"
+            pending.description = "Flutterwave returned an unparseable initialization response; awaiting reconciliation"
             db.session.commit()
-            logger.error("Flutterwave returned non-JSON response (reference=%s, http_status=%s).", reference, response.status_code)
-            return {"status": "FAILED", "reason": "Flutterwave returned an unexpected response. Please try again later."}
+            logger.error("Flutterwave returned non-JSON response (reference=%s, http_status=%s); keeping deposit pending.", reference, response.status_code)
+            return {"status": "FAILED", "reason": "Flutterwave returned an unexpected response. No wallet credit was added. Please contact support before retrying."}
 
         stage = "validate_provider_response"
         if not isinstance(response_data, dict):
             raise TypeError(f"Unexpected Flutterwave response type: {type(response_data).__name__}")
-        checkout_url = (response_data.get("data") or {}).get("link")
-        if response.status_code not in (200, 201) or response_data.get("status") != "success" or not checkout_url:
+        provider_data = response_data.get("data")
+        checkout_url = provider_data.get("link") if isinstance(provider_data, dict) else None
+        provider_succeeded = response.status_code in (200, 201) and response_data.get("status") == "success"
+        if not provider_succeeded:
             pending.status = "FAILED"
-            pending.description = "Flutterwave checkout initialization failed"
+            pending.description = "Flutterwave rejected checkout initialization"
             db.session.commit()
             logger.warning(
-                "Flutterwave initialization rejected (reference=%s, http_status=%s, provider_status=%s, message=%s).",
-                reference,
-                response.status_code,
-                response_data.get("status"),
-                str(response_data.get("message") or "No provider message")[:300],
+                "Flutterwave initialization rejected (reference=%s, http_status=%s, provider_status=%s).",
+                reference, response.status_code, response_data.get("status"),
             )
             return {"status": "FAILED", "reason": "Flutterwave could not start checkout. Please check the payment configuration or try again later."}
+        if not is_valid_flutterwave_checkout_url(checkout_url):
+            pending.description = "Flutterwave checkout URL was missing or invalid; awaiting reconciliation"
+            metadata = dict(pending.meta_data or {})
+            flutterwave_meta = dict(metadata.get("flutterwave") or {})
+            flutterwave_meta["initialization_diagnostic"] = {
+                "stage": "validate_checkout_url", "outcome": "unknown",
+                "validation": "missing_or_invalid_checkout_url",
+            }
+            metadata["flutterwave"] = flutterwave_meta
+            pending.meta_data = metadata
+            db.session.commit()
+            logger.error(
+                "Flutterwave returned an invalid checkout destination "
+                "(reference=%s, http_status=%s, url_valid=false); keeping deposit pending.",
+                reference, response.status_code,
+            )
+            return {"status": "FAILED", "reason": "Flutterwave started an uncertain checkout response. No wallet credit was added. Please contact support before retrying."}
         return {
             "status": "SUCCESS",
             "payment_url": checkout_url,

@@ -18,7 +18,7 @@ from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
 from provider import verify_smartcard, verify_meter, fetch_cable_plans, fetch_data_variations, fetch_education_packages
-from wallet_service import generate_payment_link, get_payment_fee_tiers
+from wallet_service import generate_payment_link, get_payment_fee_tiers, is_valid_flutterwave_checkout_url
 
 web_bp = Blueprint("web", __name__)
 wallet_funding_logger = logging.getLogger("web.wallet_funding")
@@ -866,11 +866,7 @@ def fund_wallet():
                 checkout_host == "checkout.flutterwave.com"
                 or checkout_host.endswith(".flutterwave.com")
             )
-            checkout_url_valid = bool(
-                checkout_is_https
-                and checkout_host_is_flutterwave
-                and checkout_port in (None, 443)
-            )
+            checkout_url_valid = is_valid_flutterwave_checkout_url(payment_url)
             wallet_funding_logger.info(
                 "Wallet funding redirect diagnostics (user_id=%s, reference=%s, "
                 "scheme=%s, host=%s, https=%s, flutterwave_host=%s, valid=%s).",
@@ -889,6 +885,17 @@ def fund_wallet():
                 user.id,
                 result.get("reference"),
             )
+        if not checkout_url_valid:
+            wallet_funding_logger.error(
+                "Refusing unsafe Flutterwave redirect (user_id=%s, reference=%s).",
+                user.id, result.get("reference"),
+            )
+            flash(
+                "Flutterwave did not return a valid hosted checkout link. No wallet credit was added. Please contact support before retrying.",
+                "error",
+            )
+            return redirect(url_for("web.fund_wallet"), code=303)
+
         return redirect(payment_url, code=303)
 
     fee_tiers = [

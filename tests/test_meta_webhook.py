@@ -1942,3 +1942,119 @@ def test_pending_electricity_confirmation_sends_token_to_whatsapp(monkeypatch):
 
 
 
+
+
+def test_flutterwave_initialization_requires_valid_hosted_checkout_url(client, monkeypatch):
+    import app as app_module
+    import wallet_service
+
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
+    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_CALLBACK_URL", "https://wajvtu.test/payments/flutterwave/callback")
+
+    class FakeResponse:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+
+        def json(self):
+            return {"status": "success", "data": {"link": "https://evil.example/checkout"}}
+
+    monkeypatch.setattr(wallet_service.requests, "post", lambda *args, **kwargs: FakeResponse())
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Invalid Checkout", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        result = wallet_service.generate_payment_link(user.email, Decimal("500.00"), phone, payment_source="website")
+        assert result["status"] == "FAILED"
+        tx = app_module.Transaction.query.filter_by(reference=result.get("reference")).first() if result.get("reference") else app_module.Transaction.query.order_by(app_module.Transaction.id.desc()).first()
+        assert tx is not None
+        assert tx.status == "PENDING"
+        assert tx.meta_data["flutterwave"]["initialization_diagnostic"]["validation"] == "missing_or_invalid_checkout_url"
+
+
+@pytest.mark.parametrize("checkout_url", [
+    "https://checkout.flutterwave.com/session/token",
+    "https://subdomain.flutterwave.com/pay",
+])
+def test_wallet_funding_returns_303_to_flutterwave_checkout(client, monkeypatch, checkout_url):
+    import app as app_module
+    import web as web_module
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Checkout Redirect", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    monkeypatch.setattr(web_module, "generate_payment_link", lambda *args, **kwargs: {
+        "status": "SUCCESS", "payment_url": checkout_url, "reference": "WAJ_FLW_REDIRECT_TEST",
+    })
+
+    response = client.post("/wallet/fund", data={"amount": "500"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["Location"] == checkout_url
+
+
+def test_wallet_funding_refuses_invalid_checkout_redirect(client, monkeypatch):
+    import app as app_module
+    import web as web_module
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Invalid Redirect", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+    monkeypatch.setattr(web_module, "generate_payment_link", lambda *args, **kwargs: {
+        "status": "SUCCESS", "payment_url": "", "reference": "WAJ_FLW_EMPTY_REDIRECT_TEST",
+    })
+
+    response = client.post("/wallet/fund", data={"amount": "500"}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["Location"].endswith("/wallet/fund")
+    assert "checkout.flutterwave.com" not in response.headers["Location"]
+
+
+def test_funding_form_posts_natively_and_service_worker_does_not_intercept_post(client):
+    import app as app_module
+    from pathlib import Path
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
+            name="Form Test", wallet_balance=Decimal("0.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+        user_id = user.id
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+
+    page = client.get("/wallet/fund")
+    html = page.get_data(as_text=True)
+    assert 'id="fund-wallet-form"' in html
+    assert 'method="POST"' in html
+    assert "Continue to Flutterwave" in html
+
+    base_template = Path("templates/web/base.html").read_text(encoding="utf-8")
+    submit_handler = base_template[base_template.index("document.addEventListener('submit'"):base_template.index("// Client-side GET navigation")]
+    assert "form.method.toUpperCase() === 'GET'" in submit_handler
+    assert "e.preventDefault()" in submit_handler
+    assert "form.method.toUpperCase() === 'POST'" not in submit_handler
+
+    service_worker = Path("static/service-worker.js").read_text(encoding="utf-8")
+    assert "if (event.request.method !== 'GET') return;" in service_worker
