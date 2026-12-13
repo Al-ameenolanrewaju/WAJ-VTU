@@ -752,6 +752,69 @@ def education_page():
 # WALLET FUNDING
 # --------------------------------------------------------------------------
 
+@web_bp.route("/internal/flutterwave/test-verification", methods=["GET"])
+@login_required
+def internal_flutterwave_test_verification():
+    """Read-only verification for the two reported sandbox references; admin only."""
+    import os
+    import requests
+
+    user = current_user()
+    configured_admin = (app.config.get("ADMIN_EMAIL") or os.getenv("ADMIN_EMAIL") or "").strip().lower()
+    if not user or not configured_admin or (user.email or "").strip().lower() != configured_admin:
+        return jsonify({"status": "error", "message": "Not found."}), 404
+
+    secret = os.getenv("FLW_SECRET_KEY", "").strip()
+    if not secret:
+        return jsonify({"status": "error", "message": "Flutterwave test credentials are not configured."}), 503
+
+    references = [
+        "WAJ_FLW_53B9523479DC4D9B",
+        "WAJ_FLW_D74D9EE12EDC488E",
+    ]
+    results = []
+    for reference in references:
+        try:
+            response = requests.get(
+                "https://api.flutterwave.com/v3/transactions/verify_by_reference",
+                params={"tx_ref": reference},
+                headers={
+                    "Authorization": f"Bearer {secret}",
+                    "Accept": "application/json",
+                },
+                timeout=20,
+            )
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = {}
+            data = payload.get("data") if isinstance(payload, dict) else {}
+            data = data if isinstance(data, dict) else {}
+            results.append({
+                "reference": reference,
+                "http_status": response.status_code,
+                "provider_status": payload.get("status") if isinstance(payload, dict) else None,
+                "message": str(payload.get("message") or "")[:180] if isinstance(payload, dict) else "Invalid provider response",
+                "transaction_status": data.get("status"),
+                "tx_ref": data.get("tx_ref"),
+                "amount": data.get("amount"),
+                "currency": data.get("currency"),
+                "transaction_id": data.get("id"),
+            })
+        except requests.RequestException as exc:
+            results.append({
+                "reference": reference,
+                "error": type(exc).__name__,
+                "outcome": "unknown",
+            })
+
+    return jsonify({
+        "mode": "read_only",
+        "wallet_mutations": False,
+        "results": results,
+    }), 200
+
+
 @web_bp.route("/wallet/fund", methods=["GET", "POST"])
 @login_required
 def fund_wallet():
