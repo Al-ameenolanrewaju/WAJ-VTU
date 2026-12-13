@@ -1,10 +1,9 @@
 """Temporary, read-only Flutterwave verification for two sandbox references."""
-import hmac
 import logging
 import os
 
 import requests
-from flask import jsonify, request
+from flask import jsonify
 
 logger = logging.getLogger("payments.flutterwave.reconciliation")
 _ALLOWED_REFERENCES = {
@@ -14,12 +13,12 @@ _ALLOWED_REFERENCES = {
 
 
 def register_reconciliation_route(app, db, Transaction):
-    @app.route("/internal/flutterwave/verify-pending", methods=["POST"])
+    @app.route("/internal/flutterwave/verify-pending", methods=["GET"])
     def verify_pending_flutterwave_references():
-        expected_token = os.getenv("FLW_RECONCILIATION_TOKEN", "")
-        supplied_token = request.headers.get("X-Reconciliation-Token", "")
-        if not expected_token or not supplied_token or not hmac.compare_digest(supplied_token, expected_token):
-            return jsonify({"status": "error", "message": "Not found"}), 404
+        from app import require_admin_auth
+        auth_error = require_admin_auth()
+        if auth_error:
+            return auth_error
         if os.getenv("FLW_RECONCILIATION_SANDBOX_ONLY", "").strip().lower() != "true":
             return jsonify({"status": "error", "message": "Not found"}), 404
 
