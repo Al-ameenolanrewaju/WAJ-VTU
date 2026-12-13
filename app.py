@@ -1001,9 +1001,11 @@ def require_admin_auth():
     if not website_user_id:
         return redirect(url_for("auth.login", next=request.path))
 
-    website_user = db.session.get(User, website_user_id)    if website_user and ADMIN_EMAIL and (website_user.email or "").strip().lower() == ADMIN_EMAIL:
+    website_user = db.session.get(User, website_user_id)
+    if website_user and ADMIN_EMAIL and (website_user.email or "").strip().lower() == ADMIN_EMAIL:
         record_admin_audit(website_user.email, "login", True, "Successful website admin login")
-        return None    record_admin_audit(
+        return None
+    record_admin_audit(
         website_user.email if website_user else "unknown",
         "login",
         False,
@@ -2000,8 +2002,11 @@ ADMIN_BASE_TEMPLATE = """
         .admin-page-actions {
             display: flex;
             gap: 8px;
-            flex-wrap: wrap;        }
-        .btn-admin-action {            display: inline-flex;
+            flex-wrap: wrap;
+        }
+
+        .btn-admin-action {
+            display: inline-flex;
             align-items: center;
             gap: 6px;
             padding: 8px 14px;
@@ -2999,7 +3004,8 @@ def admin_dashboard():
         <div class="card">
             <h3>Cash Flow Outflow</h3>
             <p>₦{today_outflow:,.2f}</p>            <small>Today's service costs · Lifetime: ₦{total_outflow:,.2f}</small>
-        </div>    </div>
+        </div>
+    </div>
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px;">
         <div class="admin-panel-card">
             <div class="admin-panel-header">
@@ -3995,10 +4001,12 @@ def admin_support():
     flash_msg = request.args.get("msg", "").strip()
 
     # Query metrics
-    total_count = SupportTicket.query.count()    open_count = SupportTicket.query.filter_by(status="OPEN").count()
+    total_count = SupportTicket.query.count()
+    open_count = SupportTicket.query.filter_by(status="OPEN").count()
     in_progress_count = SupportTicket.query.filter_by(status="IN_PROGRESS").count()
     resolved_count = SupportTicket.query.filter_by(status="RESOLVED").count()
-    query = SupportTicket.query    if status_filter in ["OPEN", "IN_PROGRESS", "RESOLVED"]:
+    query = SupportTicket.query
+    if status_filter in ["OPEN", "IN_PROGRESS", "RESOLVED"]:
         query = query.filter_by(status=status_filter)
     if search_query:
         search_pattern = f"%{search_query}%"
