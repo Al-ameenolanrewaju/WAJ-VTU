@@ -116,6 +116,10 @@ app.config['RESEND_FROM_EMAIL'] = RESEND_FROM_EMAIL
 # 2. Bind the single db instance from models.py to app
 db.init_app(app)
 
+# Temporary read-only Flutterwave verification route; sandbox-only guard is enforced in handler.
+from flutterwave_reconciliation import register_reconciliation_route  # noqa: E402
+register_reconciliation_route(app, db, Transaction)
+
 # Temporary read-only Flutterwave verification for allowlisted sandbox references.
 import flutterwave_reconciliation  # noqa: E402,F401
 
@@ -997,8 +1001,7 @@ def require_admin_auth():
     if not website_user_id:
         return redirect(url_for("auth.login", next=request.path))
 
-    website_user = db.session.get(User, website_user_id)
-    if website_user and ADMIN_EMAIL and (website_user.email or "").strip().lower() == ADMIN_EMAIL:
+    website_user = db.session.get(User, website_user_id)    if website_user and ADMIN_EMAIL and (website_user.email or "").strip().lower() == ADMIN_EMAIL:
         record_admin_audit(website_user.email, "login", True, "Successful website admin login")
         return None    record_admin_audit(
         website_user.email if website_user else "unknown",
@@ -1997,8 +2000,7 @@ ADMIN_BASE_TEMPLATE = """
         .admin-page-actions {
             display: flex;
             gap: 8px;
-            flex-wrap: wrap;
-        }
+            flex-wrap: wrap;        }
         .btn-admin-action {            display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -2997,8 +2999,7 @@ def admin_dashboard():
         <div class="card">
             <h3>Cash Flow Outflow</h3>
             <p>₦{today_outflow:,.2f}</p>            <small>Today's service costs · Lifetime: ₦{total_outflow:,.2f}</small>
-        </div>
-    </div>
+        </div>    </div>
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 24px;">
         <div class="admin-panel-card">
             <div class="admin-panel-header">
@@ -3997,8 +3998,7 @@ def admin_support():
     total_count = SupportTicket.query.count()    open_count = SupportTicket.query.filter_by(status="OPEN").count()
     in_progress_count = SupportTicket.query.filter_by(status="IN_PROGRESS").count()
     resolved_count = SupportTicket.query.filter_by(status="RESOLVED").count()
-    query = SupportTicket.query
-    if status_filter in ["OPEN", "IN_PROGRESS", "RESOLVED"]:
+    query = SupportTicket.query    if status_filter in ["OPEN", "IN_PROGRESS", "RESOLVED"]:
         query = query.filter_by(status=status_filter)
     if search_query:
         search_pattern = f"%{search_query}%"
