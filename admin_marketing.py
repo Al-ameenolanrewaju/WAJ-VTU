@@ -2149,8 +2149,10 @@ def announcements():
                 "true" if enabled else "false",
                 "Whether the admin-managed login announcement is active."
             )
+            admin_user = db.session.get(User, session.get("user_id"))
+            admin_username = admin_user.email if admin_user and admin_user.email else "admin"
             record_admin_audit(
-                session.get("user_id", "admin"),
+                admin_username,
                 "login_announcement_update",
                 True,
                 "Enabled announcement" if enabled else "Saved announcement as inactive"

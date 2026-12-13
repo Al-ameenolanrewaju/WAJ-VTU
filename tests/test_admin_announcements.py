@@ -97,3 +97,36 @@ def test_updated_announcement_is_shown_again_to_customer(client):
     assert second["title"] == "Second notice"
     assert second["message"] == "Updated message."
     assert second["id"] != first["id"]
+
+
+def test_admin_can_save_announcement_without_server_error(client, monkeypatch):
+    import app as app_module
+
+    with app.app_context():
+        user_id = _create_user()
+        user = db.session.get(User, user_id)
+        admin_email = user.email
+        monkeypatch.setattr(app_module, "ADMIN_EMAIL", admin_email)
+
+    csrf_token = "announcement-admin-csrf-token"
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+        session["admin_csrf_token"] = csrf_token
+
+    response = client.post(
+        "/admin/marketing/announcements",
+        data={
+            "csrf_token": csrf_token,
+            "title": "Service update",
+            "message": "Wallet funding is available.",
+            "enabled": "on",
+        },
+    )
+
+    assert response.status_code == 302
+    assert response.headers["Location"].endswith("/admin/marketing/announcements")
+    with app.app_context():
+        assert db.session.get(User, user_id) is not None
+        from services.marketing_settings import get_marketing_setting
+        assert get_marketing_setting("LOGIN_ANNOUNCEMENT_ENABLED") == "true"
+        assert get_marketing_setting("LOGIN_ANNOUNCEMENT_MESSAGE") == "Wallet funding is available."
