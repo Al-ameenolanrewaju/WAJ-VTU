@@ -789,11 +789,44 @@ def fund_wallet():
             flash(result.get("reason", "Could not create the Flutterwave payment link."), "error")
             return redirect(url_for("web.fund_wallet"))
 
-        wallet_funding_logger.info(
-            "Wallet funding checkout initialized; redirecting to hosted checkout (user_id=%s, reference=%s).",
-            user.id, result.get("reference"),
-        )
-        return redirect(result["payment_url"], code=303)
+        # Log only non-sensitive redirect diagnostics. Never log the checkout URL,
+        # path, query string, or provider token because the URL grants payment access.
+        from urllib.parse import urlsplit
+        payment_url = str(result.get("payment_url") or "").strip()
+        try:
+            parsed_checkout = urlsplit(payment_url)
+            checkout_scheme = (parsed_checkout.scheme or "").lower()
+            checkout_host = (parsed_checkout.hostname or "").lower()
+            checkout_port = parsed_checkout.port
+            checkout_is_https = checkout_scheme == "https"
+            checkout_host_is_flutterwave = (
+                checkout_host == "checkout.flutterwave.com"
+                or checkout_host.endswith(".flutterwave.com")
+            )
+            checkout_url_valid = bool(
+                checkout_is_https
+                and checkout_host_is_flutterwave
+                and checkout_port in (None, 443)
+            )
+            wallet_funding_logger.info(
+                "Wallet funding redirect diagnostics (user_id=%s, reference=%s, "
+                "scheme=%s, host=%s, https=%s, flutterwave_host=%s, valid=%s).",
+                user.id,
+                result.get("reference"),
+                checkout_scheme or "missing",
+                checkout_host or "missing",
+                checkout_is_https,
+                checkout_host_is_flutterwave,
+                checkout_url_valid,
+            )
+        except (TypeError, ValueError):
+            wallet_funding_logger.warning(
+                "Wallet funding redirect diagnostics failed to parse checkout URL "
+                "(user_id=%s, reference=%s).",
+                user.id,
+                result.get("reference"),
+            )
+        return redirect(payment_url, code=303)
 
     fee_tiers = [
         {
