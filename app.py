@@ -802,7 +802,7 @@ def add_security_headers(response):
         "object-src 'none'; "
         "base-uri 'self'; "
         f"frame-ancestors {frame_ancestor}; "
-        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com; "
+        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com https://checkout-v2.dev-flutterwave.com; "
         "upgrade-insecure-requests"
     )
     if request.path.endswith("service-worker.js"):

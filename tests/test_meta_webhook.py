@@ -2159,3 +2159,13 @@ def test_flutterwave_dev_checkout_host_is_accepted_only_as_exact_trusted_host():
     assert not wallet_service.is_valid_flutterwave_checkout_url(
         "http://checkout-v2.dev-flutterwave.com/pay"
     )
+
+
+def test_content_security_policy_allows_flutterwave_sandbox_checkout_redirect(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    policy = response.headers["Content-Security-Policy"]
+    assert (
+        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com "
+        "https://checkout-v2.dev-flutterwave.com;"
+    ) in policy
