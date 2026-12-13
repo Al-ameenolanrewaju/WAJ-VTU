@@ -1978,6 +1978,7 @@ def test_flutterwave_initialization_requires_valid_hosted_checkout_url(client, m
 @pytest.mark.parametrize("checkout_url", [
     "https://checkout.flutterwave.com/session/token",
     "https://subdomain.flutterwave.com/pay",
+    "https://checkout-v2.dev-flutterwave.com/session/token",
 ])
 def test_wallet_funding_returns_303_to_flutterwave_checkout(client, monkeypatch, checkout_url):
     import app as app_module
@@ -2144,3 +2145,17 @@ def test_invalid_flutterwave_checkout_logs_only_safe_destination_diagnostics(cli
     assert "private-checkout" not in diagnostics
     assert "access_token" not in diagnostics
     assert "do-not-log" not in diagnostics
+
+
+def test_flutterwave_dev_checkout_host_is_accepted_only_as_exact_trusted_host():
+    import wallet_service
+
+    assert wallet_service.is_valid_flutterwave_checkout_url(
+        "https://checkout-v2.dev-flutterwave.com/v3/hosted/pay/session"
+    )
+    assert not wallet_service.is_valid_flutterwave_checkout_url(
+        "https://checkout-v2.dev-flutterwave.com.attacker.example/pay"
+    )
+    assert not wallet_service.is_valid_flutterwave_checkout_url(
+        "http://checkout-v2.dev-flutterwave.com/pay"
+    )

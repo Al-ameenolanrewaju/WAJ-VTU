@@ -49,7 +49,8 @@ def describe_flutterwave_checkout_url(value):
             "host": hostname or "missing",
             "https": scheme == "https",
             "flutterwave_host": (
-                hostname == "checkout.flutterwave.com"
+                hostname == "checkout-v2.dev-flutterwave.com"
+                or hostname == "checkout.flutterwave.com"
                 or hostname.endswith(".flutterwave.com")
             ),
         })
