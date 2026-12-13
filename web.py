@@ -856,6 +856,7 @@ def fund_wallet():
         # path, query string, or provider token because the URL grants payment access.
         from urllib.parse import urlsplit
         payment_url = str(result.get("payment_url") or "").strip()
+        checkout_url_valid = False
         try:
             parsed_checkout = urlsplit(payment_url)
             checkout_scheme = (parsed_checkout.scheme or "").lower()

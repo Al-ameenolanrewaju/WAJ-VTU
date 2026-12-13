@@ -1969,7 +1969,7 @@ def test_flutterwave_initialization_requires_valid_hosted_checkout_url(client, m
         app_module.db.session.commit()
         result = wallet_service.generate_payment_link(user.email, Decimal("500.00"), phone, payment_source="website")
         assert result["status"] == "FAILED"
-        tx = app_module.Transaction.query.filter_by(reference=result.get("reference")).first() if result.get("reference") else app_module.Transaction.query.order_by(app_module.Transaction.id.desc()).first()
+        tx = app_module.Transaction.query.filter_by(reference=result["reference"]).one()
         assert tx is not None
         assert tx.status == "PENDING"
         assert tx.meta_data["flutterwave"]["initialization_diagnostic"]["validation"] == "missing_or_invalid_checkout_url"

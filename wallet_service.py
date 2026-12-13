@@ -203,7 +203,11 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
                 "(reference=%s, http_status=%s, url_valid=false); keeping deposit pending.",
                 reference, response.status_code,
             )
-            return {"status": "FAILED", "reason": "Flutterwave started an uncertain checkout response. No wallet credit was added. Please contact support before retrying."}
+            return {
+                "status": "FAILED",
+                "reason": "Flutterwave started an uncertain checkout response. No wallet credit was added. Please contact support before retrying.",
+                "reference": reference,
+            }
         return {
             "status": "SUCCESS",
             "payment_url": checkout_url,
