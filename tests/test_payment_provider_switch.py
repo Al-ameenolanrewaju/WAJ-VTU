@@ -2,6 +2,7 @@ from decimal import Decimal
 import hashlib
 import hmac
 import json
+import uuid
 
 import pytest
 
@@ -62,9 +63,10 @@ def test_paystack_signature_verification(monkeypatch):
 
 
 def test_paystack_deposit_is_credited_once(payment_context):
+    unique_phone = "234" + uuid.uuid4().hex[:10]
     user = User(
-        whatsapp_id="2348000000001",
-        phone="2348000000001",
+        whatsapp_id=unique_phone,
+        phone=unique_phone,
         name="Payment Test",
         wallet_balance=Decimal("25.00"),
     )
@@ -113,9 +115,10 @@ def test_paystack_deposit_is_credited_once(payment_context):
 
 
 def test_paystack_payment_rejects_amount_mismatch(payment_context):
+    unique_phone = "234" + uuid.uuid4().hex[:10]
     user = User(
-        whatsapp_id="2348000000002",
-        phone="2348000000002",
+        whatsapp_id=unique_phone,
+        phone=unique_phone,
         name="Mismatch Test",
         wallet_balance=Decimal("0.00"),
     )
