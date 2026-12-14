@@ -20,11 +20,16 @@ def payment_context():
 
 
 def test_provider_selector_defaults_to_flutterwave_and_rejects_unknown(monkeypatch):
-    monkeypatch.setattr(wallet_service, "get_active_payment_provider", lambda: "flutterwave")
+    import services.marketing_settings as marketing_settings
+
+    monkeypatch.setattr(marketing_settings, "get_marketing_setting", lambda key, default=None: None)
     assert wallet_service.get_active_payment_provider() == "flutterwave"
 
-    monkeypatch.setattr(wallet_service, "get_active_payment_provider", lambda: "not-a-gateway")
-    assert wallet_service.get_active_payment_provider() == "not-a-gateway"
+    monkeypatch.setattr(marketing_settings, "get_marketing_setting", lambda key, default=None: "not-a-gateway")
+    assert wallet_service.get_active_payment_provider() == "flutterwave"
+
+    monkeypatch.setattr(marketing_settings, "get_marketing_setting", lambda key, default=None: "paystack")
+    assert wallet_service.get_active_payment_provider() == "paystack"
 
 
 @pytest.mark.parametrize(
