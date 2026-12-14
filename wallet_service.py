@@ -104,7 +104,7 @@ def calculate_payment_gross(net_amount):
     return gross.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
-def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, payment_source="whatsapp"):
+def _generate_flutterwave_payment_link(email, amount_naira, phone, pass_fee_to_user=True, payment_source="whatsapp"):
     """Create a Flutterwave hosted checkout and a pending wallet-deposit record."""
     if not FLUTTERWAVE_SECRET_KEY:
         logger.error("Flutterwave secret key is not configured.")
@@ -310,3 +310,115 @@ def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, pay
                 reference,
             )
         return {"status": "FAILED", "reason": "Unable to initialize payment. Please contact support before retrying."}
+
+
+# Paystack remains a fully supported alternative to Flutterwave. Each checkout
+# gets a committed pending transaction before contacting the gateway.
+PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY", "").strip()
+PAYSTACK_INITIALIZE_URL = "https://api.paystack.co/transaction/initialize"
+PAYSTACK_CALLBACK_URL = (
+    os.getenv("PAYSTACK_CALLBACK_URL")
+    or os.getenv("APP_BASE_URL", "http://localhost:5000").rstrip("/") + "/payments/paystack/callback"
+)
+
+
+def _generate_paystack_payment_link(email, amount_naira, phone, pass_fee_to_user=True, payment_source="whatsapp"):
+    if not PAYSTACK_SECRET_KEY:
+        logger.error("Paystack secret key is not configured.")
+        return {"status": "FAILED", "reason": "Paystack is not configured. Please contact support."}
+    try:
+        net_target = Decimal(str(amount_naira)).quantize(Decimal("0.01"))
+    except Exception:
+        return {"status": "FAILED", "reason": "Invalid funding amount."}
+    if not net_target.is_finite() or net_target <= 0:
+        return {"status": "FAILED", "reason": "Enter a valid funding amount."}
+
+    gross_naira = calculate_payment_gross(net_target) if pass_fee_to_user else net_target
+    fee_amount = (gross_naira - net_target).quantize(Decimal("0.01"))
+    user = User.query.filter_by(phone=str(phone).strip()).first()
+    if user is None:
+        user = User.query.filter_by(whatsapp_id=str(phone).strip()).first()
+    if user is None:
+        return {"status": "FAILED", "reason": "We could not match this payment to a WAJ VTU wallet."}
+
+    reference = f"WAJ_PS_{uuid.uuid4().hex[:16].upper()}"
+    pending = Transaction(
+        user_id=user.id,
+        reference=reference,
+        type="DEPOSIT",
+        amount=net_target,
+        recipient=user.phone,
+        status="PENDING",
+        provider_name="paystack",
+        description="Paystack wallet funding",
+        meta_data={
+            "payment_provider": "paystack",
+            "paystack": {
+                "payment_source": payment_source,
+                "gross_amount": str(gross_naira),
+                "net_credit_amount": str(net_target),
+                "fee_amount": str(fee_amount),
+                "currency": "NGN",
+                "email": str(email).strip().lower(),
+            },
+        },
+    )
+    db.session.add(pending)
+    try:
+        db.session.commit()
+        payload = {
+            "email": str(email).strip().lower(),
+            "amount": int((gross_naira * Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)),
+            "reference": reference,
+            "callback_url": PAYSTACK_CALLBACK_URL,
+            "metadata": {
+                "phone_number": user.phone,
+                "payment_source": payment_source,
+                "net_credit_amount": str(net_target),
+                "fee_amount": str(fee_amount),
+                "user_id": user.id,
+            },
+        }
+        response = requests.post(
+            PAYSTACK_INITIALIZE_URL,
+            json=payload,
+            headers={"Authorization": f"Bearer {PAYSTACK_SECRET_KEY}", "Content-Type": "application/json"},
+            timeout=20,
+        )
+        data = response.json()
+        checkout = (data.get("data") or {}).get("authorization_url")
+        if response.status_code == 200 and data.get("status") is True and checkout:
+            return {
+                "status": "SUCCESS",
+                "payment_url": checkout,
+                "reference": reference,
+                "gross_amount": float(gross_naira),
+                "net_amount": float(net_target),
+                "fee_amount": float(fee_amount),
+                "provider": "paystack",
+            }
+        logger.warning("Paystack initialization failed for %s: %s", reference, data.get("message"))
+        pending.description = "Paystack wallet funding initialization failed"
+        db.session.commit()
+        return {"status": "FAILED", "reason": data.get("message") or "Unable to initialize Paystack payment."}
+    except (requests.RequestException, ValueError) as exc:
+        db.session.rollback()
+        logger.error("Paystack initialization error for %s: %s", reference, type(exc).__name__)
+        return {"status": "FAILED", "reason": "Unable to initialize Paystack payment. Please try again."}
+
+
+def get_active_payment_provider():
+    """Return the admin-selected provider; default to Flutterwave for existing deployments."""
+    try:
+        from services.marketing_settings import get_marketing_setting
+        provider = str(get_marketing_setting("PAYMENT_PROVIDER", "flutterwave") or "flutterwave").strip().lower()
+    except Exception:
+        provider = "flutterwave"
+    return provider if provider in {"paystack", "flutterwave"} else "flutterwave"
+
+
+def generate_payment_link(email, amount_naira, phone, pass_fee_to_user=True, payment_source="whatsapp"):
+    provider = get_active_payment_provider()
+    if provider == "paystack":
+        return _generate_paystack_payment_link(email, amount_naira, phone, pass_fee_to_user, payment_source)
+    return _generate_flutterwave_payment_link(email, amount_naira, phone, pass_fee_to_user, payment_source)
