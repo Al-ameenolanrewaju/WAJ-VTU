@@ -9,6 +9,7 @@ both surfaces and can't drift apart.
 import secrets
 import logging
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session, send_file, jsonify
@@ -18,7 +19,7 @@ from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
 from provider import verify_smartcard, verify_meter, fetch_cable_plans, fetch_data_variations, fetch_education_packages
-from wallet_service import generate_payment_link, get_payment_fee_tiers, describe_flutterwave_checkout_url
+from wallet_service import generate_payment_link, get_payment_fee_tiers, describe_flutterwave_checkout_url, get_active_payment_provider
 
 web_bp = Blueprint("web", __name__)
 wallet_funding_logger = logging.getLogger("web.wallet_funding")
@@ -849,33 +850,38 @@ def fund_wallet():
                 "Wallet funding checkout was not initialized (user_id=%s, result_status=%s, reason=%s).",
                 user.id, result_status, str(result.get("reason") or "unspecified")[:180],
             )
-            flash(result.get("reason", "Could not create the Flutterwave payment link."), "error")
+            flash(result.get("reason", "Could not create the wallet payment link."), "error")
             return redirect(url_for("web.fund_wallet"))
 
-        # Log only non-sensitive redirect diagnostics. Never log the checkout URL,
-        # path, query string, or provider token because the URL grants payment access.
+        # Never log checkout URLs: they grant access to a live payment session.
         payment_url = str(result.get("payment_url") or "").strip()
-        checkout_diagnostics = describe_flutterwave_checkout_url(payment_url)
-        checkout_url_valid = checkout_diagnostics["valid"]
-        wallet_funding_logger.info(
-            "Wallet funding redirect diagnostics (user_id=%s, reference=%s, "
-            "scheme=%s, host=%s, port=%s, https=%s, flutterwave_host=%s, valid=%s).",
-            user.id,
-            result.get("reference"),
-            checkout_diagnostics["scheme"],
-            checkout_diagnostics["host"],
-            checkout_diagnostics["port"],
-            checkout_diagnostics["https"],
-            checkout_diagnostics["flutterwave_host"],
-            checkout_url_valid,
-        )
+        active_provider = str(result.get("provider") or get_active_payment_provider()).lower()
+        if active_provider == "flutterwave":
+            checkout_diagnostics = describe_flutterwave_checkout_url(payment_url)
+            checkout_url_valid = checkout_diagnostics["valid"]
+            wallet_funding_logger.info(
+                "Flutterwave checkout diagnostics (user_id=%s, reference=%s, host=%s, valid=%s).",
+                user.id, result.get("reference"), checkout_diagnostics["host"], checkout_url_valid,
+            )
+        else:
+            try:
+                parsed_checkout = urlsplit(payment_url)
+                checkout_url_valid = (
+                    parsed_checkout.scheme == "https"
+                    and parsed_checkout.hostname == "checkout.paystack.com"
+                    and parsed_checkout.username is None
+                    and parsed_checkout.password is None
+                    and parsed_checkout.port in (None, 443)
+                )
+            except ValueError:
+                checkout_url_valid = False
         if not checkout_url_valid:
             wallet_funding_logger.error(
-                "Refusing unsafe Flutterwave redirect (user_id=%s, reference=%s).",
-                user.id, result.get("reference"),
+                "Refusing unsafe %s checkout redirect (user_id=%s, reference=%s).",
+                active_provider, user.id, result.get("reference"),
             )
             flash(
-                "Flutterwave did not return a valid hosted checkout link. No wallet credit was added. Please contact support before retrying.",
+                f"{active_provider.title()} did not return a valid hosted checkout link. No wallet credit was added. Please contact support before retrying.",
                 "error",
             )
             return redirect(url_for("web.fund_wallet"), code=303)
@@ -890,4 +896,4 @@ def fund_wallet():
         }
         for tier in get_payment_fee_tiers()
     ]
-    return render_template("web/fund_wallet.html", user=user, fee_tiers=fee_tiers)
+    return render_template("web/fund_wallet.html", user=user, fee_tiers=fee_tiers, payment_provider=get_active_payment_provider().title())
