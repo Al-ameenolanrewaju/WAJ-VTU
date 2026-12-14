@@ -9,7 +9,7 @@
   <div class="page-heading">
     <div>
       <h1>Fund Your Wallet</h1>
-      <p>Add money securely with Flutterwave and use it across every service.</p>
+      <p>Add money securely with {{ payment_provider }} and use it across every service.</p>
     </div>
     <a class="page-back" href="{{ url_for('web.dashboard') }}" style="display: inline-flex; align-items: center; gap: 5px;">
       {{ icon('arrow-left', 14) }}
@@ -65,7 +65,7 @@
 
       <button type="submit" class="btn-primary" style="width: 100%; padding: 14px; font-size: 15px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
         {{ icon('lock', 15) }}
-        <span>Continue to Flutterwave</span>
+        <span>Continue to {{ payment_provider }}</span>
       </button>
     </form>
 
