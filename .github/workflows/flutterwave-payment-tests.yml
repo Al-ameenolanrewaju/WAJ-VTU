@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/flutterwave-payment-migration
+      - feat/dual-payment-provider-support
   pull_request:
     branches:
       - main
@@ -14,6 +15,7 @@ on:
       - "chat_agent.py"
       - "models.py"
       - "tests/test_meta_webhook.py"
+      - "tests/test_payment_provider_switch.py"
       - "requirements.txt"
       - ".github/workflows/flutterwave-payment-tests.yml"
 
