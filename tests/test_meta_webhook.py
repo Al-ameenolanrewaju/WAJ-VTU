@@ -2184,5 +2184,5 @@ def test_content_security_policy_allows_flutterwave_sandbox_checkout_redirect(cl
     policy = response.headers["Content-Security-Policy"]
     assert (
         "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com "
-        "https://checkout-v2.dev-flutterwave.com;"
+        "https://checkout-v2.dev-flutterwave.com https://checkout.paystack.com;"
     ) in policy

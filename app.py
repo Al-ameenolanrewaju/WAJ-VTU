@@ -99,6 +99,8 @@ BRIDGE_API_TOKEN = os.getenv("BRIDGE_API_TOKEN", "")
 FLUTTERWAVE_SECRET_KEY = os.getenv("FLW_SECRET_KEY", "")
 APP_BASE_URL = (os.getenv("APP_BASE_URL") or os.getenv("PUBLIC_BASE_URL") or "http://localhost:5000").rstrip("/")
 FLUTTERWAVE_CALLBACK_URL = os.getenv("FLUTTERWAVE_CALLBACK_URL") or f"{APP_BASE_URL}/payments/flutterwave/callback"
+PAYSTACK_SECRET_KEY = os.getenv("PAYSTACK_SECRET_KEY", "").strip()
+PAYSTACK_CALLBACK_URL = os.getenv("PAYSTACK_CALLBACK_URL") or f"{APP_BASE_URL}/payments/paystack/callback"
 META_API_TOKEN = os.getenv("META_API_TOKEN", "").strip()
 META_PHONE_NUMBER_ID = os.getenv("META_PHONE_NUMBER_ID", "").strip()
 META_API_VERSION = os.getenv("META_API_VERSION", "v20.0").strip()
@@ -236,6 +238,8 @@ def track_visitor_traffic():
         "/webhook",
         "/payments/flutterwave/webhook",
         "/payments/flutterwave/callback",
+        "/payments/paystack/webhook",
+        "/payments/paystack/callback",
         "/api/",
         "/admin",
     )
@@ -802,7 +806,7 @@ def add_security_headers(response):
         "object-src 'none'; "
         "base-uri 'self'; "
         f"frame-ancestors {frame_ancestor}; "
-        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com https://checkout-v2.dev-flutterwave.com; "
+        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com https://checkout-v2.dev-flutterwave.com https://checkout.paystack.com; "
         "upgrade-insecure-requests"
     )
     if request.path.endswith("service-worker.js"):
@@ -1266,6 +1270,142 @@ def flutterwave_webhook():
             "reason": rejection.get("reason", "Payment event was rejected"),
         }), 200
     return result
+
+
+def verify_paystack_signature(raw_body, signature):
+    """Validate Paystack's SHA-512 webhook signature using the configured secret."""
+    if not PAYSTACK_SECRET_KEY or not signature:
+        return False
+    expected = hmac.new(PAYSTACK_SECRET_KEY.encode("utf-8"), raw_body, hashlib.sha512).hexdigest()
+    return hmac.compare_digest(expected, signature)
+
+
+def verify_paystack_transaction(reference):
+    """Fetch the authoritative Paystack transaction for a callback or webhook."""
+    if not PAYSTACK_SECRET_KEY:
+        app.logger.error("Paystack verification unavailable: PAYSTACK_SECRET_KEY is not configured.")
+        return None
+    try:
+        response = requests.get(
+            f"https://api.paystack.co/transaction/verify/{quote(reference, safe='')}",
+            headers={"Authorization": f"Bearer {PAYSTACK_SECRET_KEY}", "Accept": "application/json"},
+            timeout=20,
+        )
+        payload = response.json()
+        data = payload.get("data") or {}
+        if response.status_code == 200 and payload.get("status") is True and data.get("status") == "success":
+            return data
+        app.logger.warning("Paystack verification failed for reference=%s: %s", reference, payload.get("message"))
+    except (requests.RequestException, ValueError) as exc:
+        app.logger.error("Paystack verification error for reference=%s: %s", reference, type(exc).__name__)
+    return None
+
+
+def _handle_paystack_payment(data):
+    """Credit only an existing pending Paystack deposit after authoritative verification."""
+    reference = str(data.get("reference") or "").strip()
+    if not reference:
+        return jsonify({"status": "error", "reason": "Missing transaction reference"}), 400
+
+    tx = Transaction.query.filter_by(reference=reference).with_for_update().first()
+    if tx is None:
+        return jsonify({"status": "error", "reason": "Unknown payment reference"}), 404
+    metadata = dict(tx.meta_data or {})
+    payment_meta = dict(metadata.get("paystack") or {})
+    if metadata.get("payment_provider") != "paystack" or not payment_meta or tx.provider_name != "paystack":
+        return jsonify({"status": "error", "reason": "Payment reference is not a Paystack wallet deposit"}), 400
+    if tx.status == "SUCCESS" and metadata.get("credited") is True:
+        return jsonify({"status": "ok", "duplicate": True, "credited_amount": str(tx.amount)}), 200
+    if tx.type != "DEPOSIT" or tx.status != "PENDING":
+        return jsonify({"status": "error", "reason": "Payment reference is not an eligible pending deposit"}), 409
+    if str(data.get("status") or "").lower() != "success":
+        return jsonify({"status": "pending", "reason": "Paystack has not confirmed a successful payment"}), 202
+    if str(data.get("reference") or "") != reference or str(data.get("currency") or "").upper() != "NGN":
+        return jsonify({"status": "error", "reason": "Payment reference or currency does not match"}), 400
+
+    try:
+        paid_gross = (Decimal(str(data.get("amount", "0"))) / Decimal("100")).quantize(Decimal("0.01"))
+        expected_gross = Decimal(str(payment_meta.get("gross_amount", "0"))).quantize(Decimal("0.01"))
+        net_credit = Decimal(str(payment_meta.get("net_credit_amount", "0"))).quantize(Decimal("0.01"))
+    except Exception:
+        return jsonify({"status": "error", "reason": "Invalid verified payment amount"}), 400
+    if paid_gross != expected_gross or expected_gross <= 0 or net_credit <= 0 or net_credit > expected_gross:
+        app.logger.warning("Paystack amount mismatch for %s: paid=%s expected=%s", reference, paid_gross, expected_gross)
+        return jsonify({"status": "error", "reason": "Verified payment amount does not match the pending deposit"}), 400
+
+    user = db.session.get(User, tx.user_id)
+    if user is None:
+        return jsonify({"status": "error", "reason": "Wallet owner could not be found"}), 404
+    user.wallet_balance += net_credit
+    metadata.update({
+        "payment_provider": "paystack",
+        "paystack": {**payment_meta, "verified_transaction": data},
+        "gross_amount": str(paid_gross),
+        "net_amount": str(net_credit),
+        "credited": True,
+        "credited_at": datetime.now(timezone.utc).isoformat(),
+    })
+    tx.amount = net_credit
+    tx.status = "SUCCESS"
+    tx.description = f"Paystack wallet deposit; gross paid NGN {paid_gross:,.2f}"
+    tx.meta_data = metadata
+    db.session.commit()
+    try:
+        from services.user_notification_service import create_user_notification
+        create_user_notification(
+            user.id,
+            "Wallet Credited Successfully 💰",
+            f"₦{net_credit:,.2f} has been added to your wallet via Paystack.",
+            "WALLET_CREDIT",
+            "/transactions",
+        )
+    except Exception:
+        app.logger.exception("Could not create Paystack wallet-credit notification for %s", reference)
+    return jsonify({"status": "ok", "credited_amount": str(net_credit)}), 200
+
+
+@app.route("/payments/paystack/callback", methods=["GET"])
+def paystack_callback():
+    reference = str(request.args.get("reference") or request.args.get("trxref") or "").strip()
+    if not reference:
+        return render_template_string("<h2>Payment status unavailable</h2><p>The Paystack callback did not include a valid reference.</p>")
+    verified_data = verify_paystack_transaction(reference)
+    if verified_data:
+        _handle_paystack_payment(verified_data)
+    transaction = Transaction.query.filter_by(reference=reference).first()
+    if transaction and transaction.status == "SUCCESS":
+        payment_meta = (transaction.meta_data or {}).get("paystack") or {}
+        if payment_meta.get("payment_source") == "website":
+            return redirect(url_for("web.dashboard"), code=302)
+        user_phone = normalize_phone_number(transaction.recipient or (transaction.user.phone if transaction.user else ""))
+        tx_meta = dict(transaction.meta_data or {})
+        if user_phone and not tx_meta.get("whatsapp_return_notified"):
+            send_whatsapp_message(user_phone, f"✅ Wallet funding successful. NGN {transaction.amount:,.2f} has been added to your WAJ VTU wallet.")
+            tx_meta["whatsapp_return_notified"] = True
+            transaction.meta_data = tx_meta
+            db.session.commit()
+        bot_phone = normalize_phone_number(WHATSAPP_BOT_PHONE)
+        return redirect(f"https://wa.me/{bot_phone}?text={quote('Wallet funded successfully. You can continue your purchase here.')}", code=302)
+    return render_template_string("<h2>Payment is being processed</h2><p>Your transaction is awaiting Paystack confirmation. You can safely return to WAJ VTU.</p><a href=\"/\">Return home</a>")
+
+
+@app.route("/payments/paystack/webhook", methods=["POST"])
+def paystack_webhook():
+    raw_body = request.get_data()
+    signature = request.headers.get("x-paystack-signature", "")
+    if not verify_paystack_signature(raw_body, signature):
+        return jsonify({"status": "error", "reason": "Invalid signature"}), 401
+    event = request.get_json(silent=True) or {}
+    if event.get("event") != "charge.success":
+        return jsonify({"status": "ignored"}), 200
+    event_data = event.get("data") or {}
+    reference = str(event_data.get("reference") or "").strip()
+    if not reference:
+        return jsonify({"status": "ignored", "reason": "No transaction reference"}), 200
+    verified_data = verify_paystack_transaction(reference)
+    if not verified_data:
+        return jsonify({"status": "pending", "reason": "Could not verify payment with Paystack"}), 503
+    return _handle_paystack_payment(verified_data)
 
 
 def _format_meta_recipient(recipient):

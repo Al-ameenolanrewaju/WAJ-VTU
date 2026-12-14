@@ -827,6 +827,11 @@ def settings():
         return auth_err
 
     if request.method == "POST":
+        selected_payment_provider = str(request.form.get("PAYMENT_PROVIDER", "flutterwave")).strip().lower()
+        if selected_payment_provider not in {"paystack", "flutterwave"}:
+            flash("Choose a valid payment provider.", "error")
+            return redirect(url_for("marketing_admin.settings"))
+        set_marketing_setting("PAYMENT_PROVIDER", selected_payment_provider, "Active gateway for new wallet deposits.")
         editable_fields = [
             "REFERRAL_ENABLED",
             "REFERRAL_REWARD_AMOUNT",
@@ -861,6 +866,16 @@ def settings():
     <h2 style="font-family:'Space Grotesk',sans-serif; font-size:22px; font-weight:700; margin-bottom:18px;">⚙️ Marketing Automation Settings</h2>
 
     <form method="POST" action="/admin/marketing/settings">
+        <div class="card" style="margin-bottom:24px; padding:24px; border:1px solid #d4d4d8;">
+            <h3 style="font-size:16px; font-weight:700; margin-bottom:8px; color:#090909;">💳 Wallet Payment Provider</h3>
+            <p style="font-size:12px; color:#626262; margin-bottom:14px;">Choose which gateway will be used for new wallet deposits. Both integrations remain enabled, and existing transactions continue to use their original provider.</p>
+            <label for="PAYMENT_PROVIDER" style="display:block; font-size:12px; font-weight:700; margin-bottom:6px;">Active provider for new deposits</label>
+            <select id="PAYMENT_PROVIDER" name="PAYMENT_PROVIDER" style="width:100%; max-width:360px;">
+                <option value="paystack" {'selected' if _val('PAYMENT_PROVIDER', 'flutterwave').lower() == 'paystack' else ''}>Paystack</option>
+                <option value="flutterwave" {'selected' if _val('PAYMENT_PROVIDER', 'flutterwave').lower() == 'flutterwave' else ''}>Flutterwave</option>
+            </select>
+        </div>
+
         <!-- Referral Settings -->
         <div class="card" style="margin-bottom:24px; padding:24px;">
             <h3 style="font-size:16px; font-weight:700; margin-bottom:14px; color:#090909;">🤝 Referral Program Rules</h3>
