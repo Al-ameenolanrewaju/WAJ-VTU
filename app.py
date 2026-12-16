@@ -1327,10 +1327,34 @@ def _handle_paystack_payment(data):
         paid_gross = (Decimal(str(data.get("amount", "0"))) / Decimal("100")).quantize(Decimal("0.01"))
         expected_gross = Decimal(str(payment_meta.get("gross_amount", "0"))).quantize(Decimal("0.01"))
         net_credit = Decimal(str(payment_meta.get("net_credit_amount", "0"))).quantize(Decimal("0.01"))
+
+        # Paystack may add its transaction fee on top of the amount WAJ requested.
+        # In that case, amount is the customer-paid total while requested_amount
+        # remains the original checkout amount. Only accept this when Paystack's
+        # own fee breakdown exactly reconciles the difference.
+        requested_minor = data.get("requested_amount")
+        fees_minor = data.get("fees")
+        if requested_minor is not None:
+            requested_gross = (Decimal(str(requested_minor)) / Decimal("100")).quantize(Decimal("0.01"))
+            paystack_fee = (
+                (Decimal(str(fees_minor)) / Decimal("100")).quantize(Decimal("0.01"))
+                if fees_minor is not None else Decimal("0.00")
+            )
+            amount_matches = (
+                requested_gross == expected_gross
+                and paid_gross == requested_gross + paystack_fee
+            )
+        else:
+            # If requested_amount is omitted, retain strict equality. Never
+            # infer a Paystack fee from an unexplained surplus.
+            amount_matches = paid_gross == expected_gross
     except Exception:
         return jsonify({"status": "error", "reason": "Invalid verified payment amount"}), 400
-    if paid_gross != expected_gross or expected_gross <= 0 or net_credit <= 0 or net_credit > expected_gross:
-        app.logger.warning("Paystack amount mismatch for %s: paid=%s expected=%s", reference, paid_gross, expected_gross)
+    if not amount_matches or expected_gross <= 0 or net_credit <= 0 or net_credit > expected_gross:
+        app.logger.warning(
+            "Paystack amount mismatch for %s: paid=%s expected=%s requested=%s fees=%s",
+            reference, paid_gross, expected_gross, data.get("requested_amount"), data.get("fees"),
+        )
         return jsonify({"status": "error", "reason": "Verified payment amount does not match the pending deposit"}), 400
 
     user = db.session.get(User, tx.user_id)
