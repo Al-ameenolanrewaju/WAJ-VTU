@@ -114,6 +114,59 @@ def test_paystack_deposit_is_credited_once(payment_context):
         assert user.wallet_balance == Decimal("125.00")
 
 
+def test_paystack_payment_accepts_provider_fee_on_top_of_requested_amount(payment_context):
+    unique_phone = "234" + uuid.uuid4().hex[:10]
+    user = User(
+        whatsapp_id=unique_phone,
+        phone=unique_phone,
+        name="Fee-inclusive Test",
+        wallet_balance=Decimal("28.00"),
+    )
+    db.session.add(user)
+    db.session.flush()
+    db.session.add(Transaction(
+        user_id=user.id,
+        reference="WAJ_PS_TEST_PROVIDER_FEE",
+        type="DEPOSIT",
+        amount=Decimal("875.00"),
+        recipient=user.phone,
+        status="PENDING",
+        provider_name="paystack",
+        description="Paystack wallet funding",
+        meta_data={
+            "payment_provider": "paystack",
+            "paystack": {
+                "gross_amount": "875.00",
+                "net_credit_amount": "875.00",
+                "fee_amount": "0.00",
+                "currency": "NGN",
+                "payment_source": "website",
+            },
+        },
+    ))
+    db.session.commit()
+
+    # Paystack reports the original requested amount separately from the
+    # total charged to the customer, with its fee explicitly itemized.
+    verified = {
+        "reference": "WAJ_PS_TEST_PROVIDER_FEE",
+        "status": "success",
+        "currency": "NGN",
+        "requested_amount": 87500,
+        "amount": 88833,
+        "fees": 1333,
+    }
+    with app.test_request_context("/payments/paystack/callback"):
+        response, status = app_module._handle_paystack_payment(verified)
+        assert status == 200
+        assert response.get_json()["credited_amount"] == "875.00"
+        db.session.refresh(user)
+        assert user.wallet_balance == Decimal("903.00")
+        tx = Transaction.query.filter_by(reference="WAJ_PS_TEST_PROVIDER_FEE").first()
+        assert tx.status == "SUCCESS"
+        assert tx.meta_data["credited"] is True
+
+
 def test_paystack_payment_rejects_amount_mismatch(payment_context):
     unique_phone = "234" + uuid.uuid4().hex[:10]
     user = User(
