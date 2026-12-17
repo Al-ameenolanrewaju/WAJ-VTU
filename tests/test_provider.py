@@ -268,3 +268,61 @@ def test_electricity_payment_returns_swiftbills_error_body(monkeypatch):
 
     assert result["status"] == "FAILED"
     assert result["reason"] == "Invalid meter number"
+
+
+def test_data_purchase_failure_preserves_redacted_provider_response(monkeypatch):
+    import provider
+
+    monkeypatch.setattr(provider, "MOCK_MODE", False)
+    monkeypatch.setattr(provider, "SWIFTBILLS_API_KEY", "test-key")
+    monkeypatch.setattr(
+        provider,
+        "_swiftbills_request",
+        lambda endpoint, method="GET", payload=None: {
+            "status": "failed",
+            "message": "Invalid plan for this network",
+            "error_code": "PLAN_NOT_ALLOWED",
+            "api_key": "must-not-be-retained",
+        },
+    )
+
+    result = provider.process_data_purchase(
+        "08000000000", "MTN", "swiftbills:1:123", 180
+    )
+
+    assert result["status"] == "FAILED"
+    assert result["reason"] == "Invalid plan for this network"
+    assert result["data"]["provider_response"]["error_code"] == "PLAN_NOT_ALLOWED"
+    assert result["data"]["provider_response"]["api_key"] == "[REDACTED]"
+
+
+def test_data_purchase_http_error_preserves_body_and_status(monkeypatch):
+    import provider
+
+    class ErrorResponse:
+        status_code = 422
+        text = '{"message":"Plan is temporarily unavailable"}'
+
+        def json(self):
+            return {"message": "Plan is temporarily unavailable", "code": "PLAN_UNAVAILABLE"}
+
+    monkeypatch.setattr(provider, "MOCK_MODE", False)
+    monkeypatch.setattr(provider, "SWIFTBILLS_API_KEY", "test-key")
+
+    def raise_api_error(endpoint, method="GET", payload=None):
+        if endpoint == "get-networks?service=data":
+            return [{"id": 1, "network": "MTN"}]
+        if endpoint == "data_plans":
+            return [{"network": "MTN", "plan_id": 123, "price": 180, "datasize": "10GB", "type": "DATA SHARE", "day": 1}]
+        raise requests.HTTPError("422 Unprocessable Entity", response=ErrorResponse())
+
+    monkeypatch.setattr(provider, "_swiftbills_request", raise_api_error)
+
+    result = provider.process_data_purchase(
+        "08000000000", "MTN", "swiftbills:1:123", 180
+    )
+
+    assert result["status"] == "FAILED"
+    assert result["reason"] == "Plan is temporarily unavailable"
+    assert result["data"]["http_status"] == 422
+    assert result["data"]["provider_response"]["code"] == "PLAN_UNAVAILABLE"
