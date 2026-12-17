@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - "services/owner_telegram.py"
+      - "services/owner_telegram_commands.py"
+      - "tests/test_owner_telegram_commands.py"
+      - "app.py"
+      - "docs/OWNER_TELEGRAM_SETUP.md"
       - "tests/test_owner_telegram.py"
       - "auth.py"
       - "models.py"
@@ -11,6 +15,7 @@ on:
   push:
     branches:
       - "feat/comprehensive-owner-telegram-activity"
+      - "feat/owner-telegram-stats-commands"
 
 jobs:
   owner-telegram-tests:
@@ -19,6 +24,7 @@ jobs:
       DATABASE_URL: sqlite:///test.db
       TELEGRAM_BOT_TOKEN: test-token
       TELEGRAM_OWNER_CHAT_ID: "123456"
+      TELEGRAM_WEBHOOK_SECRET: "webhook-test-secret"
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -32,4 +38,4 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
       - name: Run owner Telegram tests
-        run: python -m pytest tests/test_owner_telegram.py -q
+        run: python -m pytest tests/test_owner_telegram.py tests/test_owner_telegram_commands.py -q
