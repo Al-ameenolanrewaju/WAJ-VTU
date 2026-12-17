@@ -381,6 +381,8 @@ def login():
         return redirect(url_for("auth.login"))
 
     start_user_session(user, email)
+    from services.owner_telegram import notify_auth_activity
+    notify_auth_activity("LOGIN", user_id=user.id, success=True)
     flash("Login successful. Welcome back to WAJ VTU.", "success")
     next_url = request.args.get("next")
     return redirect(next_url or url_for("web.dashboard"))
@@ -429,5 +431,9 @@ def reset_password(token):
 
 @auth_bp.route("/logout")
 def logout():
+    user_id = session.get("user_id")
+    if user_id:
+        from services.owner_telegram import notify_auth_activity
+        notify_auth_activity("LOGOUT", user_id=user_id, success=True)
     session.clear()
     return redirect(url_for("auth.login"))
