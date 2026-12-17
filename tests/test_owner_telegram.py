@@ -63,7 +63,7 @@ def test_new_customer_notification_is_queued_until_commit():
     notifications._after_commit(session)
 
     notifications._deliver_async.assert_called_once_with(
-        "👤 WAJ VTU — NEW CUSTOMER\n"
+        "WAJ VTU — 👤 NEW CUSTOMER\n"
         "Name: A Customer\nPhone: 2348000000000"
     )
     assert "waj_owner_telegram_events" not in session.info
