@@ -6,6 +6,7 @@ Messages are queued during flush and sent only after a successful commit.
 """
 import logging
 import os
+import json
 import threading
 from decimal import Decimal
 
@@ -64,6 +65,55 @@ def _deliver_async(message):
         threading.Thread(target=_send, args=(message,), daemon=True).start()
 
 
+def _redact_provider_payload(value, depth=0):
+    if depth > 5:
+        return "[TRUNCATED]"
+    sensitive = ("token", "pin", "password", "secret", "api_key", "authorization", "access_code")
+    if isinstance(value, dict):
+        return {
+            str(key): "[REDACTED]" if any(part in str(key).lower() for part in sensitive)
+            else _redact_provider_payload(item, depth + 1)
+            for key, item in list(value.items())[:40]
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact_provider_payload(item, depth + 1) for item in value[:40]]
+    if isinstance(value, str):
+        return value[:1200]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)[:300]
+
+
+def _provider_diagnostic_lines(transaction):
+    """Build concise failure details from the persisted, redacted provider response."""
+    raw_metadata = getattr(transaction, "meta_data", None)
+    metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
+    provider_response = metadata.get("provider_response")
+    if provider_response is None:
+        provider_response = metadata.get("response")
+    reason = (
+        metadata.get("provider_reason")
+        or metadata.get("reason")
+        or transaction.description
+    )
+    lines = [
+        f"Reason: {_safe(reason, 240)}",
+        f"Provider: {_safe(transaction.provider_name)}",
+    ]
+    http_status = metadata.get("http_status")
+    if http_status is not None:
+        lines.append(f"HTTP status: {_safe(http_status, 30)}")
+    if provider_response is not None:
+        try:
+            raw = json.dumps(_redact_provider_payload(provider_response), ensure_ascii=False, separators=(",", ":"))
+        except (TypeError, ValueError):
+            raw = str(provider_response)
+        lines.append(f"API response: {_safe(raw, 650)}")
+    else:
+        lines.append("API response: Not captured by the provider integration")
+    return lines
+
+
 def _queue(session, key, title, lines):
     events = session.info.setdefault("waj_owner_telegram_events", {})
     events[key] = (title, lines)
@@ -83,15 +133,20 @@ def _after_flush(session, flush_context):
             ])
         elif kind == "Transaction":
             status = _safe(getattr(obj, "status", "PENDING")).upper()
-            icon = "✅" if status == "SUCCESS" else "❌" if status == "FAILED" else "⏳"
-            _queue(session, ("transaction", getattr(obj, "reference", oid)),
-                   f"{icon} NEW TRANSACTION", [
+            icon = "✅" if status == "SUCCESS" else "❌" if status in {"FAILED", "REFUND", "REFUNDED"} else "⏳"
+            lines = [
                 f"Reference: {_safe(getattr(obj, 'reference', None))}",
                 f"Customer ID: {_safe(getattr(obj, 'user_id', None))}",
+                f"Type: {_safe(getattr(obj, 'type', None))}",
                 f"Amount: {_money(getattr(obj, 'amount', 0))}",
+                f"Recipient: {_safe(getattr(obj, 'recipient', None))}",
                 f"Status: {status}",
                 f"Provider: {_safe(getattr(obj, 'provider_name', None))}",
-            ])
+            ]
+            if status in {"FAILED", "REFUND", "REFUNDED"}:
+                lines.extend(_provider_diagnostic_lines(obj))
+            _queue(session, ("transaction", getattr(obj, "reference", oid)),
+                   f"{icon} NEW TRANSACTION", lines)
         elif kind == "AdminAuditLog":
             _queue(session, ("admin_audit", oid), "🛡️ ADMIN ACTION", [
                 f"Admin: {_safe(getattr(obj, 'username', None))}",
@@ -133,14 +188,19 @@ def _after_flush(session, flush_context):
 
         if kind == "Transaction" and state.attrs.status.history.has_changes():
             status = _safe(getattr(obj, "status", "UNKNOWN")).upper()
-            icon = "✅" if status == "SUCCESS" else "❌" if status == "FAILED" else "⏳"
-            _queue(session, ("transaction", getattr(obj, "reference", oid)),
-                   f"{icon} TRANSACTION STATUS UPDATE", [
+            icon = "✅" if status == "SUCCESS" else "❌" if status in {"FAILED", "REFUND", "REFUNDED"} else "⏳"
+            lines = [
                 f"Reference: {_safe(getattr(obj, 'reference', None))}",
                 f"Type: {_safe(getattr(obj, 'type', None))}",
                 f"Amount: {_money(getattr(obj, 'amount', 0))}",
+                f"Recipient: {_safe(getattr(obj, 'recipient', None))}",
                 f"Status: {status}",
-            ])
+                f"Provider: {_safe(getattr(obj, 'provider_name', None))}",
+            ]
+            if status in {"FAILED", "REFUND", "REFUNDED"}:
+                lines.extend(_provider_diagnostic_lines(obj))
+            _queue(session, ("transaction", getattr(obj, "reference", oid)),
+                   f"{icon} TRANSACTION STATUS UPDATE", lines)
         elif kind == "User":
             changed = []
             for field in ("name", "phone", "email", "password_hash", "wallet_balance", "is_escalated"):

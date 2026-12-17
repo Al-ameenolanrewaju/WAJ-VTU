@@ -184,3 +184,46 @@ def test_page_visits_are_not_notified():
     notifications._after_flush(session, None)
     notifications._after_commit(session)
     notifications._deliver_async.assert_not_called()
+
+
+def test_failed_transaction_notification_includes_provider_rejection_details():
+    tx = Transaction(status="FAILED")
+    tx.meta_data = {
+        "provider_reason": "Invalid plan for this network",
+        "http_status": 422,
+        "provider_response": {
+            "status": "failed",
+            "message": "Invalid plan for this network",
+            "error_code": "PLAN_NOT_ALLOWED",
+        },
+    }
+    session = make_session(new=[tx])
+
+    notifications._after_flush(session, None)
+    notifications._after_commit(session)
+
+    message = notifications._deliver_async.call_args.args[0]
+    assert "Reason: Invalid plan for this network" in message
+    assert "HTTP status: 422" in message
+    assert '"error_code":"PLAN_NOT_ALLOWED"' in message
+    assert "API response:" in message
+
+
+def test_provider_diagnostic_redacts_sensitive_response_fields():
+    tx = Transaction(status="FAILED")
+    tx.meta_data = {
+        "provider_reason": "Rejected",
+        "provider_response": {
+            "message": "Rejected",
+            "token": "private-token-value",
+            "api_key": "private-api-key",
+        },
+    }
+
+    lines = notifications._provider_diagnostic_lines(tx)
+    message = "\\n".join(lines)
+
+    assert "Rejected" in message
+    assert "[REDACTED]" in message
+    assert "private-token-value" not in message
+    assert "private-api-key" not in message
