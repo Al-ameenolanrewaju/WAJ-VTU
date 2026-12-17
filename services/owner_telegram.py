@@ -45,13 +45,32 @@ def _send(text):
             },
             timeout=8,
         )
-        response.raise_for_status()
-        payload = response.json()
-        if not payload.get("ok"):
-            raise RuntimeError("Telegram API rejected the notification")
-    except Exception:
-        # Never let an external notification provider affect core transactions.
-        logger.exception("Could not deliver owner Telegram notification")
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {}
+
+        if response.status_code >= 400 or not payload.get("ok"):
+            # Never log the request URL or raw response: the URL contains the bot token.
+            description = payload.get("description") or "Telegram rejected the request"
+            safe_description = str(description).replace(token, "[REDACTED]")
+            logger.warning(
+                "Could not deliver owner Telegram notification (HTTP %s): %s",
+                response.status_code,
+                safe_description[:300],
+            )
+    except requests.RequestException as exc:
+        # Exception strings can include the full request URL, including the token.
+        logger.warning(
+            "Could not deliver owner Telegram notification (%s)",
+            type(exc).__name__,
+        )
+    except Exception as exc:
+        # Keep unexpected failures safe too: never log exception text or a traceback.
+        logger.warning(
+            "Unexpected owner Telegram notification error (%s)",
+            type(exc).__name__,
+        )
 
 
 def _deliver_async(message):
