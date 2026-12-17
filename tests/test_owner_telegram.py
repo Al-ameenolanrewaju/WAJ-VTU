@@ -81,7 +81,7 @@ def test_new_transaction_notification_contains_reference_amount_and_status():
     assert "WAJ_TEST_001" in message
     assert "₦500.00" in message
     assert "Status: PENDING" in message
-    assert "Amount: ₦500.00" in message
+    assert "Provider: swiftbills" in message
 
 
 def test_transaction_status_change_is_reported_after_commit():
@@ -101,7 +101,6 @@ def test_transaction_status_change_is_reported_after_commit():
     message = notifications._deliver_async.call_args.args[0]
     assert "TRANSACTION STATUS UPDATE" in message
     assert "Status: SUCCESS" in message
-    assert "TRANSACTION STATUS UPDATE" in message
 
 
 def test_rollback_discards_queued_notifications():
@@ -166,7 +165,7 @@ def test_request_exception_does_not_log_request_url_or_bot_token(monkeypatch, ca
 def test_successful_authentication_notification_is_sent(monkeypatch):
     notifications.notify_auth_activity("LOGIN", user_id=42, success=True)
     notifications._deliver_async.assert_called_once_with(
-        "WAJ VTU — 🔐 AUTHENTICATION SUCCESS\\nAction: LOGIN\\nCustomer ID: 42"
+        "WAJ VTU — 🔐 AUTHENTICATION SUCCESS\nAction: LOGIN\nCustomer ID: 42"
     )
 
 
