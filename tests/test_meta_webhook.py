@@ -2186,3 +2186,51 @@ def test_content_security_policy_allows_flutterwave_sandbox_checkout_redirect(cl
         "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com "
         "https://checkout-v2.dev-flutterwave.com https://checkout.paystack.com;"
     ) in policy
+
+
+def test_settle_transaction_persists_failed_provider_diagnostics_and_refunds(client):
+    import app as app_module
+
+    with app_module.app.app_context():
+        app_module.db.session.query(app_module.Transaction).delete()
+        app_module.db.session.query(app_module.User).delete()
+        user = app_module.User(
+            whatsapp_id="provider-failure-user",
+            phone="2348000000003",
+            name="Provider Failure",
+            wallet_balance=Decimal("750.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.commit()
+
+        result = {
+            "status": "FAILED",
+            "reference": "REF_PROVIDER_FAILURE",
+            "provider": "swiftbills",
+            "reason": "Plan is temporarily unavailable",
+            "data": {
+                "provider_reason": "Plan is temporarily unavailable",
+                "provider_response": {
+                    "status": "failed",
+                    "error_code": "PLAN_NOT_ALLOWED",
+                    "message": "This plan is not available for this number",
+                    "api_key": "[REDACTED]",
+                },
+                "http_status": 422,
+            },
+        }
+
+        assert app_module.settle_transaction(
+            user, result, Decimal("250.00"), "DATA",
+            "2348000000003", "MTN data purchase",
+        ) is False
+
+        failed_tx = app_module.Transaction.query.filter_by(
+            reference="REF_PROVIDER_FAILURE"
+        ).one()
+        app_module.db.session.refresh(user)
+        assert failed_tx.status == "FAILED"
+        assert failed_tx.provider_name == "swiftbills"
+        assert failed_tx.meta_data["provider_response"]["error_code"] == "PLAN_NOT_ALLOWED"
+        assert failed_tx.meta_data["http_status"] == 422
+        assert user.wallet_balance == Decimal("1000.00")
