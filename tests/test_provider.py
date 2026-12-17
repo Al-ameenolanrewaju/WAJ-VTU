@@ -310,10 +310,8 @@ def test_data_purchase_http_error_preserves_body_and_status(monkeypatch):
     monkeypatch.setattr(provider, "SWIFTBILLS_API_KEY", "test-key")
 
     def raise_api_error(endpoint, method="GET", payload=None):
-        if endpoint == "get-networks?service=data":
-            return [{"id": 1, "network": "MTN"}]
-        if endpoint == "data_plans":
-            return [{"network": "MTN", "plan_id": 123, "price": 180, "datasize": "10GB", "type": "DATA SHARE", "day": 1}]
+        assert endpoint == "data"
+        assert method == "POST"
         raise requests.HTTPError("422 Unprocessable Entity", response=ErrorResponse())
 
     monkeypatch.setattr(provider, "_swiftbills_request", raise_api_error)
