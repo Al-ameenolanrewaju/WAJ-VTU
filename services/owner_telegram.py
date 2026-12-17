@@ -67,7 +67,8 @@ def _deliver_async(message):
 
 def _provider_diagnostic_lines(transaction):
     """Build concise failure details from the persisted, redacted provider response."""
-    metadata = transaction.meta_data if isinstance(transaction.meta_data, dict) else {}
+    raw_metadata = getattr(transaction, "meta_data", None)
+    metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
     provider_response = metadata.get("provider_response")
     if provider_response is None:
         provider_response = metadata.get("response")
