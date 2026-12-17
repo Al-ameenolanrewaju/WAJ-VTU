@@ -10,7 +10,7 @@ import threading
 from decimal import Decimal
 
 import requests
-from sqlalchemy import event, inspect
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger("waj.owner_telegram")
@@ -69,10 +69,6 @@ def _queue(session, key, title, lines):
     events[key] = (title, lines)
 
 
-def _snapshot(obj):
-    return inspect(obj)
-
-
 def _after_flush(session, flush_context):
     if not _enabled():
         return
@@ -89,7 +85,7 @@ def _after_flush(session, flush_context):
             status = _safe(getattr(obj, "status", "PENDING")).upper()
             icon = "✅" if status == "SUCCESS" else "❌" if status == "FAILED" else "⏳"
             _queue(session, ("transaction", getattr(obj, "reference", oid)),
-                   f"{icon} NEW { _safe(getattr(obj, 'type', 'VTU')).upper() } TRANSACTION", [
+                   f"{icon} NEW TRANSACTION", [
                 f"Reference: {_safe(getattr(obj, 'reference', None))}",
                 f"Customer ID: {_safe(getattr(obj, 'user_id', None))}",
                 f"Amount: {_money(getattr(obj, 'amount', 0))}",
@@ -129,7 +125,9 @@ def _after_flush(session, flush_context):
 
     for obj in session.dirty:
         kind = type(obj).__name__
-        state = _snapshot(obj)
+        state = getattr(obj, "_sa_instance_state", None)
+        if state is None:
+            continue
         oid = getattr(obj, "id", None) or id(obj)
 
         if kind == "Transaction" and state.attrs.status.history.has_changes():
@@ -203,3 +201,17 @@ def register_owner_telegram_notifications():
     _registered = True
     if not _enabled():
         logger.info("Owner Telegram alerts disabled: required credentials are not configured.")
+
+
+
+def notify_auth_activity(action, user_id=None, email=None, success=True):
+    """Emit a concise authentication event for a meaningful auth outcome."""
+    if not _enabled():
+        return
+    outcome = "SUCCESS" if success else "FAILED"
+    identity = f"Customer ID: {_safe(user_id)}" if user_id else f"Email: {_safe(email)}"
+    icon = "🔐" if success else "⚠️"
+    _deliver_async(
+        f"WAJ VTU — {icon} AUTHENTICATION {outcome}\\n"
+        f"Action: {_safe(action)}\\n{identity}"
+    )
