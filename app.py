@@ -981,7 +981,26 @@ def settle_transaction(user, result, amount, transaction_type, recipient, descri
             app.logger.error(f"Error checking referral reward for tx {tx.reference}: {ref_err}")
         return True
 
+    # Record the provider rejection before committing the wallet refund.
+    # This creates the failed transaction event consumed by the owner Telegram
+    # listener, including the redacted provider response from result["data"].
     user.wallet_balance += amount
+    failure_data = result.get("data") if isinstance(result.get("data"), dict) else {}
+    failure_reference = result.get("reference")
+    if failure_reference:
+        failed_tx = Transaction(
+            user_id=user.id,
+            reference=failure_reference,
+            amount=amount,
+            type=transaction_type,
+            recipient=recipient,
+            provider_name=str(provider).lower()[:30],
+            provider_reference=(provider_reference or failure_reference)[:100],
+            status="FAILED",
+            description=str(result.get("reason") or description or "Provider rejected transaction")[:255],
+            meta_data={**failure_data, **(meta_data or {})},
+        )
+        db.session.add(failed_tx)
     db.session.commit()
     return False
 
