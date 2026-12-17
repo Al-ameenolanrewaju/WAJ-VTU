@@ -123,6 +123,10 @@ db.init_app(app)
 from services.owner_telegram import register_owner_telegram_notifications
 register_owner_telegram_notifications()
 
+# Private owner-only Telegram commands (stats/help) are handled via a verified webhook.
+from services.owner_telegram_commands import owner_telegram_commands_bp
+app.register_blueprint(owner_telegram_commands_bp)
+
 # Temporary read-only Flutterwave verification route; sandbox-only guard is enforced in handler.
 from flutterwave_reconciliation import register_reconciliation_route  # noqa: E402
 register_reconciliation_route(app, db, Transaction)
