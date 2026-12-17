@@ -1,7 +1,8 @@
-"""Private owner-only Telegram event notifications for WAJ VTU.
+""""Private owner-only Telegram activity notifications for WAJ VTU.
 
-Notifications are emitted only after a successful database commit. Telegram
-failures are logged and never change or roll back a WAJ VTU transaction.
+Only meaningful database-backed actions are reported; page views, polling,
+background visitor logs and routine read operations are intentionally ignored.
+Messages are queued during flush and sent only after a successful commit.
 """
 import logging
 import os
@@ -9,7 +10,7 @@ import threading
 from decimal import Decimal
 
 import requests
-from sqlalchemy import event
+from sqlalchemy import event, inspect
 from sqlalchemy.orm import Session
 
 logger = logging.getLogger("waj.owner_telegram")
@@ -17,10 +18,8 @@ _registered = False
 
 
 def _enabled():
-    return bool(
-        os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-        and os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip()
-    )
+    return bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+                and os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip())
 
 
 def _money(value):
@@ -30,7 +29,12 @@ def _money(value):
         return "₦0.00"
 
 
-def _send(text):
+def _safe(value, limit=120):
+    # Do not include raw payloads, credentials, descriptions or arbitrary metadata.
+    return str(value if value not in (None, "") else "N/A").replace("\n", " ")[:limit]
+
+
+def _send(message):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip()
     if not token or not chat_id:
@@ -38,39 +42,21 @@ def _send(text):
     try:
         response = requests.post(
             f"https://api.telegram.org/bot{token}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text,
-                "disable_web_page_preview": True,
-            },
+            json={"chat_id": chat_id, "text": message, "disable_web_page_preview": True},
             timeout=8,
         )
         try:
             payload = response.json()
         except ValueError:
             payload = {}
-
         if response.status_code >= 400 or not payload.get("ok"):
-            # Never log the request URL or raw response: the URL contains the bot token.
-            description = payload.get("description") or "Telegram rejected the request"
-            safe_description = str(description).replace(token, "[REDACTED]")
-            logger.warning(
-                "Could not deliver owner Telegram notification (HTTP %s): %s",
-                response.status_code,
-                safe_description[:300],
-            )
+            description = str(payload.get("description") or "Telegram rejected the request")
+            logger.warning("Owner Telegram delivery failed (HTTP %s): %s",
+                           response.status_code, description.replace(token, "[REDACTED]")[:200])
     except requests.RequestException as exc:
-        # Exception strings can include the full request URL, including the token.
-        logger.warning(
-            "Could not deliver owner Telegram notification (%s)",
-            type(exc).__name__,
-        )
+        logger.warning("Owner Telegram delivery failed (%s)", type(exc).__name__)
     except Exception as exc:
-        # Keep unexpected failures safe too: never log exception text or a traceback.
-        logger.warning(
-            "Unexpected owner Telegram notification error (%s)",
-            type(exc).__name__,
-        )
+        logger.warning("Unexpected owner Telegram error (%s)", type(exc).__name__)
 
 
 def _deliver_async(message):
@@ -78,77 +64,128 @@ def _deliver_async(message):
         threading.Thread(target=_send, args=(message,), daemon=True).start()
 
 
+def _queue(session, key, title, lines):
+    events = session.info.setdefault("waj_owner_telegram_events", {})
+    events[key] = (title, lines)
+
+
+def _snapshot(obj):
+    return inspect(obj)
+
+
 def _after_flush(session, flush_context):
     if not _enabled():
         return
-    queued = session.info.setdefault("waj_owner_telegram_events", {})
+
     for obj in session.new:
-        if obj.__class__.__name__ == "User":
-            queued[("user", getattr(obj, "id", None) or id(obj))] = (
-                "user",
-                {
-                    "name": getattr(obj, "name", None) or "Customer",
-                    "phone": getattr(obj, "phone", None) or "Unavailable",
-                },
-            )
-        elif obj.__class__.__name__ == "Transaction":
-            queued[("transaction", getattr(obj, "reference", None) or id(obj))] = (
-                "transaction",
-                {
-                    "event": "created",
-                    "reference": getattr(obj, "reference", ""),
-                    "type": getattr(obj, "type", ""),
-                    "amount": str(getattr(obj, "amount", 0)),
-                    "status": getattr(obj, "status", "PENDING"),
-                    "provider": getattr(obj, "provider_name", None) or "N/A",
-                    "description": getattr(obj, "description", None) or "",
-                },
-            )
+        kind = type(obj).__name__
+        oid = getattr(obj, "id", None) or id(obj)
+        if kind == "User":
+            _queue(session, ("user", oid), "👤 NEW CUSTOMER", [
+                f"Name: {_safe(getattr(obj, 'name', None))}",
+                f"Phone: {_safe(getattr(obj, 'phone', None))}",
+            ])
+        elif kind == "Transaction":
+            status = _safe(getattr(obj, "status", "PENDING")).upper()
+            icon = "✅" if status == "SUCCESS" else "❌" if status == "FAILED" else "⏳"
+            _queue(session, ("transaction", getattr(obj, "reference", oid)),
+                   f"{icon} NEW { _safe(getattr(obj, 'type', 'VTU')).upper() } TRANSACTION", [
+                f"Reference: {_safe(getattr(obj, 'reference', None))}",
+                f"Customer ID: {_safe(getattr(obj, 'user_id', None))}",
+                f"Amount: {_money(getattr(obj, 'amount', 0))}",
+                f"Status: {status}",
+            ])
+        elif kind == "AdminAuditLog":
+            _queue(session, ("admin_audit", oid), "🛡️ ADMIN ACTION", [
+                f"Admin: {_safe(getattr(obj, 'username', None))}",
+                f"Action: {_safe(getattr(obj, 'action', None))}",
+                f"Result: {'SUCCESS' if getattr(obj, 'success', False) else 'FAILED'}",
+            ])
+        elif kind == "SupportTicket":
+            _queue(session, ("support", getattr(obj, "ticket_code", oid)), "🎫 NEW SUPPORT TICKET", [
+                f"Ticket: {_safe(getattr(obj, 'ticket_code', None))}",
+                f"Customer: {_safe(getattr(obj, 'customer_phone', None))}",
+                f"Category: {_safe(getattr(obj, 'category', None))}",
+                f"Service: {_safe(getattr(obj, 'service_type', None))}",
+            ])
+        elif kind == "Referral":
+            _queue(session, ("referral", oid), "🤝 NEW REFERRAL", [
+                f"Referral code: {_safe(getattr(obj, 'referral_code', None))}",
+                f"Referrer ID: {_safe(getattr(obj, 'referrer_id', None))}",
+                f"New customer ID: {_safe(getattr(obj, 'referred_user_id', None))}",
+            ])
+        elif kind == "ReferralReward":
+            _queue(session, ("reward", oid), "🎁 REFERRAL REWARD", [
+                f"Referrer ID: {_safe(getattr(obj, 'referrer_id', None))}",
+                f"Reward: {_money(getattr(obj, 'amount', 0))}",
+                f"Status: {_safe(getattr(obj, 'status', None))}",
+            ])
+        elif kind == "SavedService":
+            _queue(session, ("saved_service", oid), "⭐ CUSTOMER SAVED SERVICE", [
+                f"Customer ID: {_safe(getattr(obj, 'user_id', None))}",
+                f"Service: {_safe(getattr(obj, 'service_type', None))}",
+                f"Label: {_safe(getattr(obj, 'label', None))}",
+            ])
+
     for obj in session.dirty:
-        if obj.__class__.__name__ != "Transaction":
-            continue
-        state = getattr(obj, "_sa_instance_state", None)
-        if not state:
-            continue
-        history = state.attrs.status.history
-        if history.has_changes():
-            queued[("transaction", getattr(obj, "reference", None) or id(obj))] = (
-                "transaction",
-                {
-                    "event": "status_updated",
-                    "reference": getattr(obj, "reference", ""),
-                    "type": getattr(obj, "type", ""),
-                    "amount": str(getattr(obj, "amount", 0)),
-                    "status": getattr(obj, "status", "UNKNOWN"),
-                    "provider": getattr(obj, "provider_name", None) or "N/A",
-                    "description": getattr(obj, "description", None) or "",
-                },
-            )
+        kind = type(obj).__name__
+        state = _snapshot(obj)
+        oid = getattr(obj, "id", None) or id(obj)
+
+        if kind == "Transaction" and state.attrs.status.history.has_changes():
+            status = _safe(getattr(obj, "status", "UNKNOWN")).upper()
+            icon = "✅" if status == "SUCCESS" else "❌" if status == "FAILED" else "⏳"
+            _queue(session, ("transaction", getattr(obj, "reference", oid)),
+                   f"{icon} TRANSACTION STATUS UPDATE", [
+                f"Reference: {_safe(getattr(obj, 'reference', None))}",
+                f"Type: {_safe(getattr(obj, 'type', None))}",
+                f"Amount: {_money(getattr(obj, 'amount', 0))}",
+                f"Status: {status}",
+            ])
+        elif kind == "User":
+            changed = []
+            for field in ("name", "phone", "email", "password_hash", "wallet_balance", "is_escalated"):
+                if state.attrs[field].history.has_changes():
+                    changed.append(field)
+            if changed:
+                labels = {
+                    "name": "name", "phone": "phone", "email": "email",
+                    "password_hash": "password/security credentials",
+                    "wallet_balance": "wallet balance", "is_escalated": "account escalation status",
+                }
+                details = [f"Changed: {', '.join(labels[x] for x in changed)}"]
+                if "wallet_balance" in changed:
+                    history = state.attrs.wallet_balance.history
+                    old = history.deleted[0] if history.deleted else "unknown"
+                    details.extend([f"Previous balance: {_money(old)}",
+                                    f"New balance: {_money(getattr(obj, 'wallet_balance', 0))}"])
+                _queue(session, ("user_update", oid), "👤 CUSTOMER ACCOUNT UPDATE", [
+                    f"Customer ID: {_safe(oid)}", *details,
+                ])
+        elif kind == "SupportTicket" and state.attrs.status.history.has_changes():
+            _queue(session, ("support", getattr(obj, "ticket_code", oid)), "🎫 SUPPORT TICKET UPDATED", [
+                f"Ticket: {_safe(getattr(obj, 'ticket_code', None))}",
+                f"Status: {_safe(getattr(obj, 'status', None))}",
+            ])
+        elif kind in ("ServiceMarkup", "PaymentFeeTier", "PlanPriceOverride"):
+            fields = ("markup_amount",) if kind == "ServiceMarkup" else (
+                ("fee_percentage",) if kind == "PaymentFeeTier" else ("custom_price", "is_active"))
+            changed = [f for f in fields if state.attrs[f].history.has_changes()]
+            if changed:
+                label = {"ServiceMarkup": "SERVICE MARKUP", "PaymentFeeTier": "PAYMENT FEE TIER",
+                         "PlanPriceOverride": "PLAN PRICE OVERRIDE"}[kind]
+                _queue(session, ("pricing", kind, oid), f"⚙️ PRICING CONFIGURATION UPDATED — {label}", [
+                    f"Record ID: {_safe(oid)}", f"Changed fields: {', '.join(changed)}",
+                ])
+
+    # VisitorLog, page navigation, read-only polling and background jobs are
+    # deliberately not monitored to avoid noisy owner alerts.
 
 
 def _after_commit(session):
     events = session.info.pop("waj_owner_telegram_events", {})
-    for kind, data in events.values():
-        if kind == "user":
-            message = (
-                "👤 WAJ VTU — NEW CUSTOMER\n"
-                f"Name: {data['name']}\nPhone: {data['phone']}"
-            )
-        else:
-            heading = "NEW TRANSACTION" if data["event"] == "created" else "TRANSACTION STATUS UPDATE"
-            status = str(data["status"]).upper()
-            icon = "✅" if status == "SUCCESS" else "❌" if status == "FAILED" else "⏳"
-            message = (
-                f"{icon} WAJ VTU — {heading}\n"
-                f"Reference: {data['reference']}\n"
-                f"Type: {data['type']}\n"
-                f"Amount: {_money(data['amount'])}\n"
-                f"Status: {status}\n"
-                f"Provider: {data['provider']}"
-            )
-            if data["description"]:
-                message += f"\nDetails: {data['description'][:300]}"
-        _deliver_async(message)
+    for title, lines in events.values():
+        _deliver_async("WAJ VTU — " + title + "\n" + "\n".join(lines))
 
 
 def _after_rollback(session):
@@ -165,7 +202,4 @@ def register_owner_telegram_notifications():
     event.listen(Session, "after_rollback", _after_rollback)
     _registered = True
     if not _enabled():
-        logger.info(
-            "Owner Telegram notifications are disabled until "
-            "TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_CHAT_ID are configured."
-        )
+        logger.info("Owner Telegram alerts disabled: required credentials are not configured.")
