@@ -189,11 +189,54 @@ def _is_success(response: dict) -> bool:
     }
 
 
-def _failure(reference: str, message: str, provider: str | None = None):
-    response = {"status": "FAILED", "reference": reference, "reason": message}
+def _safe_provider_payload(value, depth=0):
+    """Keep useful provider diagnostics while redacting credentials and sensitive values."""
+    if depth > 5:
+        return "[TRUNCATED]"
+    sensitive = ("token", "pin", "password", "secret", "api_key", "authorization", "access_code")
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in list(value.items())[:40]:
+            key_text = str(key)
+            if any(part in key_text.lower() for part in sensitive):
+                cleaned[key_text] = "[REDACTED]"
+            else:
+                cleaned[key_text] = _safe_provider_payload(item, depth + 1)
+        return cleaned
+    if isinstance(value, (list, tuple)):
+        return [_safe_provider_payload(item, depth + 1) for item in value[:40]]
+    if isinstance(value, str):
+        return value[:1200]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)[:300]
+
+
+def _failure(reference: str, message: str, provider: str | None = None,
+             provider_response=None, http_status=None):
+    """Return a failed result with a redacted, persistable provider diagnostic."""
+    result = {"status": "FAILED", "reference": reference, "reason": str(message)[:500]}
     if provider:
-        response["provider"] = provider
-    return response
+        result["provider"] = provider
+    diagnostic = {}
+    if http_status is not None:
+        diagnostic["http_status"] = http_status
+    if provider_response is not None:
+        diagnostic["provider_response"] = _safe_provider_payload(provider_response)
+    if diagnostic:
+        result["data"] = diagnostic
+    return result
+
+
+def _http_error_diagnostic(exc):
+    response = getattr(exc, "response", None)
+    if response is None:
+        return None, None
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = getattr(response, "text", "") or None
+    return payload, getattr(response, "status_code", None)
 
 
 def _swiftbills_error_message(exc: Exception) -> str:
@@ -500,17 +543,22 @@ def process_data_purchase(
             response = _swiftbills_request("data", method="POST", payload=payload)
         except requests.HTTPError as exc:
             error = _swiftbills_error_message(exc)
-            logger.error("SwiftBills data purchase failed: %s", error)
-            return _failure(ref, error, provider="swiftbills")
+            raw_response, http_status = _http_error_diagnostic(exc)
+            logger.error("SwiftBills data purchase failed (HTTP %s): %s", http_status, error)
+            return _failure(ref, error, provider="swiftbills",
+                            provider_response=raw_response, http_status=http_status)
 
         if _is_success(response):
             return {"status": "SUCCESS", "reference": ref, "provider": "swiftbills", "provider_reference": response.get("reference", response.get("request_id", ref)), "reason": "", "data": response}
         error = response.get("message", response.get("response", "SwiftBills data purchase failed"))
         logger.error("SwiftBills data purchase failed: %s", error)
-        return _failure(ref, str(error), provider="swiftbills")
+        return _failure(ref, str(error), provider="swiftbills", provider_response=response)
     except Exception as exc:
-        logger.error("SwiftBills data purchase failed: %s", exc)
-        return _failure(ref, str(exc), provider="swiftbills")
+        error = _swiftbills_error_message(exc)
+        raw_response, http_status = _http_error_diagnostic(exc)
+        logger.error("SwiftBills data purchase failed: %s", error)
+        return _failure(ref, error, provider="swiftbills",
+                        provider_response=raw_response, http_status=http_status)
 
 
 # --- AIRTIME SERVICES ---
