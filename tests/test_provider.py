@@ -292,6 +292,7 @@ def test_data_purchase_failure_preserves_redacted_provider_response(monkeypatch)
 
     assert result["status"] == "FAILED"
     assert result["reason"] == "Invalid plan for this network"
+    assert result["data"]["provider_reason"] == "Invalid plan for this network"
     assert result["data"]["provider_response"]["error_code"] == "PLAN_NOT_ALLOWED"
     assert result["data"]["provider_response"]["api_key"] == "[REDACTED]"
 
