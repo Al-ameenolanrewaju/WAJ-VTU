@@ -109,6 +109,30 @@ def test_help_command_does_not_need_database():
     assert "/week" in reply
     assert "/month" in reply
     assert "/alltime" in reply
+    assert "/wallet" in reply
+
+
+def test_persistent_keyboard_labels_map_to_commands():
+    assert "WAJ VTU OWNER DASHBOARD" in commands.handle_owner_command("❓ Help & Commands", None)
+    assert commands.MENU_COMMANDS["📊 today's stats"] == "/today"
+    assert commands.MENU_COMMANDS["📅 weekly stats"] == "/week"
+    assert commands.MENU_COMMANDS["🗓 monthly stats"] == "/month"
+    assert commands.MENU_COMMANDS["📈 all-time stats"] == "/alltime"
+    assert commands.MENU_COMMANDS["💰 wallet overview"] == "/wallet"
+    assert commands.OWNER_REPLY_KEYBOARD["one_time_keyboard"] is False
+    assert commands.OWNER_REPLY_KEYBOARD["is_persistent"] is True
+
+
+def test_wallet_button_returns_combined_wallet_balance(stats_session):
+    now = datetime(2026, 12, 17, 10, 0, 0)
+    make_user(stats_session, "7", "1250.00", now)
+    make_user(stats_session, "8", "250.00", now)
+    stats_session.commit()
+
+    report = commands.handle_owner_command("💰 Wallet Overview", stats_session)
+
+    assert "Combined customer wallet balance: ₦1,500.00" in report
+    assert "not business revenue" in report
 
 
 def test_unknown_command_returns_help_hint():
@@ -148,3 +172,16 @@ def test_owner_help_command_replies(client, monkeypatch):
     assert response.status_code == 200
     assert sent and sent[0][0] == 123456
     assert "/alltime" in sent[0][1]
+
+
+def test_webhook_accepts_keyboard_button_text(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(commands, "handle_owner_command", lambda text, session: f"handled: {text}")
+    monkeypatch.setattr(commands, "_send_reply", lambda chat_id, message: sent.append((chat_id, message)))
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-test-secret"},
+        json={"message": {"chat": {"id": 123456}, "text": "📊 Today's Stats"}},
+    )
+    assert response.status_code == 200
+    assert sent == [(123456, "handled: 📊 Today's Stats")]
