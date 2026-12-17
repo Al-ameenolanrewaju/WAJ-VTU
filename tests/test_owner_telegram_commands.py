@@ -1,0 +1,150 @@
+import pytest
+from flask import Flask
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from models import db, User, Transaction
+from services import owner_telegram_commands as commands
+
+
+@pytest.fixture
+def client(monkeypatch):
+    app = Flask(__name__)
+    app.register_blueprint(commands.owner_telegram_commands_bp)
+    app.config["TESTING"] = True
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "webhook-test-secret")
+    monkeypatch.setenv("TELEGRAM_OWNER_CHAT_ID", "123456")
+    return app.test_client()
+
+
+@pytest.fixture
+def stats_session():
+    engine = create_engine("sqlite:///:memory:")
+    db.metadata.create_all(engine)
+    session = sessionmaker(bind=engine)()
+    try:
+        yield session
+    finally:
+        session.close()
+        db.metadata.drop_all(engine)
+        engine.dispose()
+
+
+def make_user(session, suffix, balance, created_at):
+    user = User(
+        whatsapp_id=f"23480000000{suffix}",
+        phone=f"080000000{suffix}",
+        name=f"Customer {suffix}",
+        wallet_balance=Decimal(balance),
+        created_at=created_at,
+    )
+    session.add(user)
+    session.flush()
+    return user
+
+
+def make_transaction(session, user, suffix, kind, amount, status, created_at):
+    session.add(Transaction(
+        user_id=user.id,
+        reference=f"TEST-{suffix}",
+        type=kind,
+        amount=Decimal(amount),
+        status=status,
+        created_at=created_at,
+    ))
+
+
+def test_stats_all_time_calculates_customers_transactions_and_volumes(stats_session):
+    now = datetime(2026, 12, 17, 10, 0, 0)
+    first = make_user(stats_session, "1", "1250.00", now)
+    second = make_user(stats_session, "2", "250.00", now - timedelta(days=1))
+    make_transaction(stats_session, first, "1", "DEPOSIT", "1000.00", "SUCCESS", now)
+    make_transaction(stats_session, first, "2", "DATA", "500.00", "success", now)
+    make_transaction(stats_session, second, "3", "AIRTIME", "25.00", "FAILED", now)
+    make_transaction(stats_session, second, "4", "DEPOSIT", "10.00", "PENDING", now)
+    stats_session.commit()
+
+    report = commands.build_stats_message(stats_session, "all")
+
+    assert "Total customers: 2" in report
+    assert "New customers: 2" in report
+    assert "Total: 4" in report
+    assert "Successful: 2" in report
+    assert "Pending: 1" in report
+    assert "Failed: 1" in report
+    assert "All transactions: ₦1,500.00" in report
+    assert "VTU services: ₦500.00" in report
+    assert "Wallet deposits: ₦1,000.00" in report
+    assert "Current customer wallet balances: ₦1,500.00" in report
+    assert "not profit" in report
+
+
+def test_today_stats_exclude_records_outside_period(stats_session, monkeypatch):
+    start = datetime(2026, 12, 17, 0, 0, 0)
+    end = start + timedelta(days=1)
+    monkeypatch.setattr(commands, "_period_bounds", lambda period: (start, end))
+    today_user = make_user(stats_session, "3", "300.00", start + timedelta(hours=2))
+    yesterday_user = make_user(stats_session, "4", "700.00", start - timedelta(seconds=1))
+    make_transaction(stats_session, today_user, "5", "DATA", "200.00", "SUCCESS", start + timedelta(hours=3))
+    make_transaction(stats_session, yesterday_user, "6", "DATA", "900.00", "SUCCESS", start - timedelta(seconds=1))
+    stats_session.commit()
+
+    report = commands.build_stats_message(stats_session, "today")
+
+    assert "Total customers: 2" in report
+    assert "New customers: 1" in report
+    assert "Total: 1" in report
+    assert "Successful: 1" in report
+    assert "All transactions: ₦200.00" in report
+    assert "VTU services: ₦200.00" in report
+    assert "Wallet deposits: ₦0.00" in report
+
+
+def test_help_command_does_not_need_database():
+    reply = commands.handle_owner_command("/help", None)
+    assert "/today" in reply
+    assert "/week" in reply
+    assert "/month" in reply
+    assert "/alltime" in reply
+
+
+def test_unknown_command_returns_help_hint():
+    assert "/help" in commands.handle_owner_command("/unknown", None)
+
+
+def test_webhook_rejects_missing_or_invalid_secret(client, monkeypatch):
+    monkeypatch.setattr(commands, "_send_reply", lambda *args: pytest.fail("must not reply"))
+    response = client.post("/telegram/webhook", json={"message": {"chat": {"id": 123456}, "text": "/help"}})
+    assert response.status_code == 403
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "wrong"},
+        json={"message": {"chat": {"id": 123456}, "text": "/help"}},
+    )
+    assert response.status_code == 403
+
+
+def test_webhook_ignores_non_owner_chat(client, monkeypatch):
+    monkeypatch.setattr(commands, "_send_reply", lambda *args: pytest.fail("must not reply"))
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-test-secret"},
+        json={"message": {"chat": {"id": 999999}, "text": "/help"}},
+    )
+    assert response.status_code == 200
+
+
+def test_owner_help_command_replies(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(commands, "_send_reply", lambda chat_id, message: sent.append((chat_id, message)))
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-test-secret"},
+        json={"message": {"chat": {"id": 123456}, "text": "/help"}},
+    )
+    assert response.status_code == 200
+    assert sent and sent[0][0] == 123456
+    assert "/alltime" in sent[0][1]
