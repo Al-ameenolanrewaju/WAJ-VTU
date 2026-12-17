@@ -11,11 +11,14 @@ on:
       - "tests/test_owner_telegram.py"
       - "auth.py"
       - "models.py"
+      - "provider.py"
+      - "tests/test_provider.py"
       - ".github/workflows/owner-telegram-tests.yml"
   push:
     branches:
       - "feat/comprehensive-owner-telegram-activity"
       - "feat/owner-telegram-stats-commands"
+      - "feat/telegram-provider-failure-diagnostics"
 
 jobs:
   owner-telegram-tests:
