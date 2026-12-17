@@ -14,8 +14,10 @@ on:
       - "web.py"
       - "chat_agent.py"
       - "models.py"
+      - "services/owner_telegram.py"
       - "tests/test_meta_webhook.py"
       - "tests/test_payment_provider_switch.py"
+      - "tests/test_owner_telegram.py"
       - "requirements.txt"
       - ".github/workflows/flutterwave-payment-tests.yml"
 
