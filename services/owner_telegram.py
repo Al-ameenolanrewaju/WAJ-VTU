@@ -90,6 +90,7 @@ def _after_flush(session, flush_context):
                 f"Customer ID: {_safe(getattr(obj, 'user_id', None))}",
                 f"Amount: {_money(getattr(obj, 'amount', 0))}",
                 f"Status: {status}",
+                f"Provider: {_safe(getattr(obj, 'provider_name', None))}",
             ])
         elif kind == "AdminAuditLog":
             _queue(session, ("admin_audit", oid), "🛡️ ADMIN ACTION", [
@@ -212,6 +213,6 @@ def notify_auth_activity(action, user_id=None, email=None, success=True):
     identity = f"Customer ID: {_safe(user_id)}" if user_id else f"Email: {_safe(email)}"
     icon = "🔐" if success else "⚠️"
     _deliver_async(
-        f"WAJ VTU — {icon} AUTHENTICATION {outcome}\\n"
-        f"Action: {_safe(action)}\\n{identity}"
+        f"WAJ VTU — {icon} AUTHENTICATION {outcome}\n"
+        f"Action: {_safe(action)}\n{identity}"
     )
