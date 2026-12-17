@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+import requests
 
 from services import owner_telegram as notifications
 
@@ -125,9 +126,14 @@ def test_notifications_are_disabled_without_both_credentials(monkeypatch):
     assert "waj_owner_telegram_events" not in session.info
 
 
-def test_telegram_http_failure_does_not_escape_or_break_caller(monkeypatch):
-    response = Mock()
-    response.raise_for_status.side_effect = RuntimeError("Telegram unavailable")
+def test_telegram_http_failure_does_not_log_bot_token(monkeypatch, caplog):
+    token = "test-token"
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    response = Mock(status_code=400)
+    response.json.return_value = {
+        "ok": False,
+        "description": "Bad Request: chat not found",
+    }
     post = Mock(return_value=response)
     monkeypatch.setattr(notifications.requests, "post", post)
 
@@ -135,3 +141,22 @@ def test_telegram_http_failure_does_not_escape_or_break_caller(monkeypatch):
 
     post.assert_called_once()
     assert post.call_args.kwargs["timeout"] == 8
+    assert "HTTP 400" in caplog.text
+    assert "chat not found" in caplog.text
+    assert token not in caplog.text
+    assert "api.telegram.org/bot" not in caplog.text
+
+
+def test_request_exception_does_not_log_request_url_or_bot_token(monkeypatch, caplog):
+    token = "test-token"
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", token)
+    post = Mock(side_effect=requests.ConnectionError(
+        f"connection failed for https://api.telegram.org/bot{token}/sendMessage"
+    ))
+    monkeypatch.setattr(notifications.requests, "post", post)
+
+    notifications._send("test notification")
+
+    assert "ConnectionError" in caplog.text
+    assert token not in caplog.text
+    assert "api.telegram.org/bot" not in caplog.text
