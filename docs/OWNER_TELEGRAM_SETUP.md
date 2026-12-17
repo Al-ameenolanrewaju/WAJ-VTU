@@ -1,6 +1,6 @@
 # WAJ VTU Owner Telegram Notifications
 
-This integration sends private Telegram messages to the configured owner after WAJ VTU database commits. It observes newly created customers and transaction creation/status changes. It does not call payment providers, modify wallet balances, or determine whether a transaction succeeded.
+This integration sends private Telegram messages to the configured owner after WAJ VTU database commits. It reports meaningful customer, wallet, VTU, admin, referral, support and pricing activity. It does not send alerts for ordinary page navigation, page views, polling or background visitor logging.
 
 ## Render environment variables
 
@@ -35,4 +35,4 @@ Messages are sent only after the database commit. Telegram delivery errors are l
 - Only the configured chat ID receives messages.
 - The integration is inactive until both environment variables are present.
 - This integration intentionally does not send customer passwords, payment credentials, wallet secrets, or full provider payloads.
-- Daily scheduled summary reports and provider/server health monitoring are not included in this first event-notification slice; they should be added as a separate, tested reporting worker.
+- Page visits and navigation are intentionally excluded to prevent notification flooding. Login/logout alerts are emitted only when the application records them as admin audit events; unlogged authentication events are not inferred by this database listener.
