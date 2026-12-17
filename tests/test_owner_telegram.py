@@ -63,7 +63,7 @@ def test_new_customer_notification_is_queued_until_commit():
     notifications._after_commit(session)
 
     notifications._deliver_async.assert_called_once_with(
-        "👤 WAJ VTU — NEW CUSTOMER\n"
+        "WAJ VTU — 👤 NEW CUSTOMER\n"
         "Name: A Customer\nPhone: 2348000000000"
     )
     assert "waj_owner_telegram_events" not in session.info
@@ -101,7 +101,6 @@ def test_transaction_status_change_is_reported_after_commit():
     message = notifications._deliver_async.call_args.args[0]
     assert "TRANSACTION STATUS UPDATE" in message
     assert "Status: SUCCESS" in message
-    assert message.startswith("✅")
 
 
 def test_rollback_discards_queued_notifications():
@@ -160,3 +159,28 @@ def test_request_exception_does_not_log_request_url_or_bot_token(monkeypatch, ca
     assert "ConnectionError" in caplog.text
     assert token not in caplog.text
     assert "api.telegram.org/bot" not in caplog.text
+
+
+
+def test_successful_authentication_notification_is_sent(monkeypatch):
+    notifications.notify_auth_activity("LOGIN", user_id=42, success=True)
+    notifications._deliver_async.assert_called_once_with(
+        "WAJ VTU — 🔐 AUTHENTICATION SUCCESS\nAction: LOGIN\nCustomer ID: 42"
+    )
+
+
+def test_failed_authentication_notification_is_sanitized(monkeypatch):
+    notifications.notify_auth_activity("LOGIN", email="customer@example.com", success=False)
+    message = notifications._deliver_async.call_args.args[0]
+    assert "AUTHENTICATION FAILED" in message
+    assert "customer@example.com" in message
+    assert "password" not in message.lower()
+
+
+def test_page_visits_are_not_notified():
+    from models import VisitorLog
+
+    session = make_session(new=[VisitorLog(visitor_id="visitor", path="/dashboard", source="Direct")])
+    notifications._after_flush(session, None)
+    notifications._after_commit(session)
+    notifications._deliver_async.assert_not_called()
