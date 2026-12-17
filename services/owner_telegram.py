@@ -1,4 +1,4 @@
-""""Private owner-only Telegram activity notifications for WAJ VTU.
+"""Private owner-only Telegram activity notifications for WAJ VTU.
 
 Only meaningful database-backed actions are reported; page views, polling,
 background visitor logs and routine read operations are intentionally ignored.
