@@ -118,6 +118,11 @@ app.config['RESEND_FROM_EMAIL'] = RESEND_FROM_EMAIL
 # 2. Bind the single db instance from models.py to app
 db.init_app(app)
 
+# Owner-only Telegram alerts are sent after database commits and never
+# participate in payment or vending transaction success/failure decisions.
+from services.owner_telegram import register_owner_telegram_notifications
+register_owner_telegram_notifications()
+
 # Temporary read-only Flutterwave verification route; sandbox-only guard is enforced in handler.
 from flutterwave_reconciliation import register_reconciliation_route  # noqa: E402
 register_reconciliation_route(app, db, Transaction)
