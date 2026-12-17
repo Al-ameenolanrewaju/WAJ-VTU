@@ -218,7 +218,7 @@ def _failure(reference: str, message: str, provider: str | None = None,
     result = {"status": "FAILED", "reference": reference, "reason": str(message)[:500]}
     if provider:
         result["provider"] = provider
-    diagnostic = {}
+    diagnostic = {"provider_reason": str(message)[:500]}
     if http_status is not None:
         diagnostic["http_status"] = http_status
     if provider_response is not None:
