@@ -1,0 +1,35 @@
+name: Owner Telegram notification tests
+
+on:
+  pull_request:
+    paths:
+      - "services/owner_telegram.py"
+      - "tests/test_owner_telegram.py"
+      - "auth.py"
+      - "models.py"
+      - ".github/workflows/owner-telegram-tests.yml"
+  push:
+    branches:
+      - "feat/comprehensive-owner-telegram-activity"
+
+jobs:
+  owner-telegram-tests:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:///test.db
+      TELEGRAM_BOT_TOKEN: test-token
+      TELEGRAM_OWNER_CHAT_ID: "123456"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest
+      - name: Run owner Telegram tests
+        run: python -m pytest tests/test_owner_telegram.py -q
