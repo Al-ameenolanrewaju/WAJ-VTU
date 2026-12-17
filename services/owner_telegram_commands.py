@@ -15,6 +15,39 @@ logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
 LAGOS = ZoneInfo("Africa/Lagos")
 
+# Persistent reply keyboard shown beneath the message composer in the owner's chat.
+OWNER_REPLY_KEYBOARD = {
+    "keyboard": [
+        [{"text": "📊 Today's Stats"}, {"text": "📅 Weekly Stats"}],
+        [{"text": "🗓 Monthly Stats"}, {"text": "📈 All-Time Stats"}],
+        [{"text": "👥 Total Users"}, {"text": "🧾 Transactions"}],
+        [{"text": "💰 Wallet Overview"}, {"text": "❓ Help & Commands"}],
+    ],
+    "resize_keyboard": True,
+    "one_time_keyboard": False,
+    "is_persistent": True,
+    "input_field_placeholder": "Choose a WAJ VTU report…",
+}
+
+MENU_COMMANDS = {
+    "📊 today's stats": "/today",
+    "today's stats": "/today",
+    "📅 weekly stats": "/week",
+    "weekly stats": "/week",
+    "🗓 monthly stats": "/month",
+    "monthly stats": "/month",
+    "📈 all-time stats": "/alltime",
+    "all-time stats": "/alltime",
+    "👥 total users": "/users",
+    "total users": "/users",
+    "🧾 transactions": "/transactions",
+    "transactions": "/transactions",
+    "💰 wallet overview": "/wallet",
+    "wallet overview": "/wallet",
+    "❓ help & commands": "/help",
+    "help & commands": "/help",
+}
+
 
 def _period_bounds(period):
     now = datetime.now(LAGOS)
@@ -91,22 +124,38 @@ def build_stats_message(session, period="today"):
     )
 
 
+def build_wallet_message(session):
+    total_users = _count(session.query(func.count(User.id)))
+    wallet_total = session.query(func.coalesce(func.sum(User.wallet_balance), 0)).scalar() or 0
+    return (
+        "💰 WAJ VTU — WALLET OVERVIEW\n\n"
+        f"Registered customers: {total_users:,}\n"
+        f"Combined customer wallet balance: ₦{float(wallet_total):,.2f}\n\n"
+        "_This is the current combined customer balance, not business revenue._"
+    )
+
+
 def _help_message():
     return (
-        "🤖 WAJ VTU OWNER COMMANDS\n\n"
-        "/stats — today's overview\n"
-        "/today — today's statistics\n"
+        "🤖 WAJ VTU OWNER DASHBOARD\n\n"
+        "Use the buttons below for reports, or send a command:\n"
+        "/stats or /today — today's overview\n"
         "/week — this week's statistics\n"
         "/month — this month's statistics\n"
         "/alltime — all-time statistics\n"
         "/users — total customer count\n"
-        "/transactions — transaction counts today\n"
+        "/transactions — today's transaction overview\n"
+        "/wallet — combined customer wallet balance\n"
         "/help — show this guide"
     )
 
 
 def handle_owner_command(text, session):
-    command = (text or "").strip().split()[0].lower().split("@")[0] if (text or "").strip() else ""
+    raw = (text or "").strip()
+    if not raw:
+        return "Choose a report using the buttons below or send /help."
+    normalized = raw.lower()
+    command = MENU_COMMANDS.get(normalized, raw.split()[0].lower().split("@")[0])
     if command in {"/start", "/help"}:
         return _help_message()
     if command in {"/stats", "/today"}:
@@ -122,7 +171,9 @@ def handle_owner_command(text, session):
         return f"👥 WAJ VTU CUSTOMERS\nTotal registered customers: {total:,}"
     if command == "/transactions":
         return build_stats_message(session, "today")
-    return "I don't recognize that command. Send /help to see available commands."
+    if command == "/wallet":
+        return build_wallet_message(session)
+    return "I don't recognize that option. Use the buttons below or send /help."
 
 
 def _send_reply(chat_id, message):
@@ -132,7 +183,12 @@ def _send_reply(chat_id, message):
     try:
         response = requests.post(
             f"https://api.telegram.org/bot{token}/sendMessage",
-            json={"chat_id": str(chat_id), "text": message, "disable_web_page_preview": True},
+            json={
+                "chat_id": str(chat_id),
+                "text": message,
+                "disable_web_page_preview": True,
+                "reply_markup": OWNER_REPLY_KEYBOARD,
+            },
             timeout=8,
         )
         response.raise_for_status()
@@ -156,7 +212,7 @@ def telegram_webhook():
         return jsonify({"ok": True}), 200
 
     text = message.get("text", "")
-    if text.startswith("/"):
+    if text:
         try:
             reply = handle_owner_command(text, db.session)
             _send_reply(chat_id, reply)

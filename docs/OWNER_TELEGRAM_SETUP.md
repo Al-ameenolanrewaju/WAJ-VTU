@@ -26,24 +26,27 @@ After setup, the bot sends activity alerts and accepts private owner commands th
 Register the webhook once after deployment from a secure local terminal (replace the placeholders; do not share the token):
 
 ```bash
-curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
-  -d "url=<APP_BASE_URL>/telegram/webhook" \\
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \
+  -d "url=<APP_BASE_URL>/telegram/webhook" \
   -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
 ```
 
-Telegram should return `\"ok\": true`. Use the bot token only in a secure local terminal or secret manager; never paste it into GitHub or chat. Telegram will then deliver commands to the verified webhook.
+Telegram should return `"ok": true`. Use the bot token only in a secure local terminal or secret manager; never paste it into GitHub or chat. Telegram will then deliver commands to the verified webhook.
 
-## Owner commands
+## Owner dashboard keyboard and commands
 
-Send these in the bot's private chat:
+The owner chat receives a persistent Telegram reply keyboard beneath the message composer. It is attached to bot replies and stays available instead of disappearing after one selection. The keyboard offers:
 
-- `/stats` or `/today` — today's customer, transaction, successful-volume and wallet-balance overview.
-- `/week` — current calendar week's statistics.
-- `/month` — current calendar month's statistics.
-- `/alltime` — all-time statistics.
-- `/users` — total registered customers.
-- `/transactions` — today's transaction overview.
-- `/help` — list commands.
+- **Today's Stats** — today's customer, transaction, successful-volume and wallet-balance overview.
+- **Weekly Stats** — current calendar week's statistics.
+- **Monthly Stats** — current calendar month's statistics.
+- **All-Time Stats** — all-time statistics.
+- **Total Users** — total registered customer count.
+- **Transactions** — today's transaction overview.
+- **Wallet Overview** — combined current customer wallet balance, clearly distinguished from business revenue.
+- **Help & Commands** — usage guide.
+
+The same actions remain available as slash commands: `/stats`, `/today`, `/week`, `/month`, `/alltime`, `/users`, `/transactions`, `/wallet`, and `/help`.
 
 Reports use Africa/Lagos calendar boundaries. Successful transaction volume is not profit; wallet deposits and VTU service volume are shown separately. Only the configured owner chat ID can receive command replies; webhook requests must also contain the configured secret header.
 
@@ -63,7 +66,7 @@ Messages are sent only after the database commit. Telegram delivery errors are l
 ## Security and operational notes
 
 - Keep the bot private and do not share its token.
-- Only the configured chat ID receives messages.
+- Only the configured chat ID receives command replies.
 - The integration is inactive until both environment variables are present.
 - This integration intentionally does not send customer passwords, payment credentials, wallet secrets, or full provider payloads.
 - Page visits and navigation are intentionally excluded to prevent notification flooding. Successful website login/logout events are explicitly reported. Failed login attempts are not currently sent individually, to avoid alert flooding from repeated attempts; add a rate-limited security digest if that is required.
