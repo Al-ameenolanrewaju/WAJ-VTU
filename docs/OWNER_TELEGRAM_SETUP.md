@@ -19,7 +19,33 @@ Do not commit either value to Git, put them in source code, or send the bot toke
 4. Obtain the numeric chat ID from the bot's `getUpdates` response after sending it a message, or use a trusted Telegram ID lookup tool.
 5. Add both environment variables to the WAJ VTU Render service and redeploy.
 
-After setup, the bot sends activity alerts and accepts private owner commands through a Telegram webhook. Set the following additional Render environment variable:\n\n- `TELEGRAM_WEBHOOK_SECRET`: a random secret string (letters, numbers, `_` and `-`; keep it private).\n\nRegister the webhook once after deployment by calling Telegram's `setWebhook` method with `url=<APP_BASE_URL>/telegram/webhook` and `secret_token=<TELEGRAM_WEBHOOK_SECRET>`. Use the bot token only in a secure local terminal or secret manager; never paste it into GitHub or chat. Telegram will then deliver commands to the verified webhook.\n\n## Owner commands\n\nSend these in the bot's private chat:\n\n- `/stats` or `/today` — today's customer, transaction, successful-volume and wallet-balance overview.\n- `/week` — current calendar week's statistics.\n- `/month` — current calendar month's statistics.\n- `/alltime` — all-time statistics.\n- `/users` — total registered customers.\n- `/transactions` — today's transaction overview.\n- `/help` — list commands.\n\nReports use Africa/Lagos calendar boundaries. Successful transaction volume is not profit; wallet deposits and VTU service volume are shown separately. Only the configured owner chat ID can receive command replies; webhook requests must also contain the configured secret header.
+After setup, the bot sends activity alerts and accepts private owner commands through a Telegram webhook. Set the following additional Render environment variable:
+
+- `TELEGRAM_WEBHOOK_SECRET`: a random secret string (letters, numbers, `_` and `-`; keep it private).
+
+Register the webhook once after deployment from a secure local terminal (replace the placeholders; do not share the token):
+
+```bash
+curl -X POST "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/setWebhook" \\
+  -d "url=<APP_BASE_URL>/telegram/webhook" \\
+  -d "secret_token=<TELEGRAM_WEBHOOK_SECRET>"
+```
+
+Telegram should return `\"ok\": true`. Use the bot token only in a secure local terminal or secret manager; never paste it into GitHub or chat. Telegram will then deliver commands to the verified webhook.
+
+## Owner commands
+
+Send these in the bot's private chat:
+
+- `/stats` or `/today` — today's customer, transaction, successful-volume and wallet-balance overview.
+- `/week` — current calendar week's statistics.
+- `/month` — current calendar month's statistics.
+- `/alltime` — all-time statistics.
+- `/users` — total registered customers.
+- `/transactions` — today's transaction overview.
+- `/help` — list commands.
+
+Reports use Africa/Lagos calendar boundaries. Successful transaction volume is not profit; wallet deposits and VTU service volume are shown separately. Only the configured owner chat ID can receive command replies; webhook requests must also contain the configured secret header.
 
 ## Current event notifications
 
