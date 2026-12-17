@@ -65,6 +65,25 @@ def _deliver_async(message):
         threading.Thread(target=_send, args=(message,), daemon=True).start()
 
 
+def _redact_provider_payload(value, depth=0):
+    if depth > 5:
+        return "[TRUNCATED]"
+    sensitive = ("token", "pin", "password", "secret", "api_key", "authorization", "access_code")
+    if isinstance(value, dict):
+        return {
+            str(key): "[REDACTED]" if any(part in str(key).lower() for part in sensitive)
+            else _redact_provider_payload(item, depth + 1)
+            for key, item in list(value.items())[:40]
+        }
+    if isinstance(value, (list, tuple)):
+        return [_redact_provider_payload(item, depth + 1) for item in value[:40]]
+    if isinstance(value, str):
+        return value[:1200]
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    return str(value)[:300]
+
+
 def _provider_diagnostic_lines(transaction):
     """Build concise failure details from the persisted, redacted provider response."""
     raw_metadata = getattr(transaction, "meta_data", None)
@@ -86,7 +105,7 @@ def _provider_diagnostic_lines(transaction):
         lines.append(f"HTTP status: {_safe(http_status, 30)}")
     if provider_response is not None:
         try:
-            raw = json.dumps(provider_response, ensure_ascii=False, separators=(",", ":"))
+            raw = json.dumps(_redact_provider_payload(provider_response), ensure_ascii=False, separators=(",", ":"))
         except (TypeError, ValueError):
             raw = str(provider_response)
         lines.append(f"API response: {_safe(raw, 650)}")
