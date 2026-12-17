@@ -23,9 +23,14 @@ After setup, the bot sends reports automatically. No operational commands or men
 
 ## Current event notifications
 
-- New customer record created.
-- New transaction created (including its initial status).
-- Transaction status changes (for example PENDING to SUCCESS or FAILED).
+- New customer registration and successful customer login/logout.
+- Customer account/security field changes and wallet balance changes.
+- New VTU/payment transactions and transaction status changes.
+- Admin actions recorded in `AdminAuditLog`.
+- New support tickets and support-ticket status changes.
+- Referrals and referral rewards.
+- Saved customer services.
+- Service markup, payment fee and plan-price configuration changes.
 
 Messages are sent only after the database commit. Telegram delivery errors are logged and never roll back or change a WAJ VTU payment, wallet, or vending operation.
 
@@ -35,4 +40,4 @@ Messages are sent only after the database commit. Telegram delivery errors are l
 - Only the configured chat ID receives messages.
 - The integration is inactive until both environment variables are present.
 - This integration intentionally does not send customer passwords, payment credentials, wallet secrets, or full provider payloads.
-- Page visits and navigation are intentionally excluded to prevent notification flooding. Login/logout alerts are emitted only when the application records them as admin audit events; unlogged authentication events are not inferred by this database listener.
+- Page visits and navigation are intentionally excluded to prevent notification flooding. Successful website login/logout events are explicitly reported. Failed login attempts are not currently sent individually, to avoid alert flooding from repeated attempts; add a rate-limited security digest if that is required.
