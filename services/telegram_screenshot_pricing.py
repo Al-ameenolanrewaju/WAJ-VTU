@@ -140,12 +140,15 @@ def _network_from_service(service_type):
 
 
 def _build_preview(rows):
-    from provider import fetch_data_variations
+    # Use the raw SwiftBills catalogue here. fetch_data_variations() intentionally
+    # deduplicates equivalent plans for customer display, which can discard a
+    # supplier plan ID that is still valid and purchasable (e.g. ID 250).
+    from provider import _fetch_swiftbills_data_variations
 
     live_plans = {}
     for network in NETWORKS:
         try:
-            live_plans[network] = fetch_data_variations(network) or []
+            live_plans[network] = _fetch_swiftbills_data_variations(network) or []
         except Exception:
             logger.exception("Could not retrieve current %s plans for screenshot matching", network)
             live_plans[network] = None
