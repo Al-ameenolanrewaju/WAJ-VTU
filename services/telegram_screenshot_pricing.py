@@ -120,12 +120,15 @@ def _network_from_service(service_type):
 
 
 def _build_preview(rows):
-    overrides = PlanPriceOverride.query.all()
-    by_network = {}
-    for item in overrides:
-        network = _network_from_service(item.service_type)
-        if network:
-            by_network.setdefault(network, []).append(item)
+    from provider import fetch_data_variations
+
+    live_plans = {}
+    for network in NETWORKS:
+        try:
+            live_plans[network] = fetch_data_variations(network) or []
+        except Exception:
+            logger.exception("Could not retrieve current %s plans for screenshot matching", network)
+            live_plans[network] = None
 
     preview = []
     unmatched = []
@@ -145,97 +148,41 @@ def _build_preview(rows):
         if not label:
             unmatched.append("Plan label missing")
             continue
-
-        candidates = by_network.get(network, [])
-        exact = [item for item in candidates if _normalise(item.plan_name) == _normalise(label)]
-        if len(exact) != 1:
-            # Only accept a unique exact match. Never fuzzy-match a plan and risk changing the wrong SKU.
-            unmatched.append(f"{network}: {label} (no unique exact plan match)")
+        current_plans = live_plans.get(network)
+        if current_plans is None:
+            unmatched.append(f"{network}: {label} (live provider plan list unavailable)")
             continue
-        item = exact[0]
-        old = Decimal(str(item.custom_cost)) if item.custom_cost is not None else None
+
+        exact = [
+            item for item in current_plans
+            if _normalise(item.get("name")) == _normalise(label)
+            and str(item.get("variation_code") or "").strip()
+        ]
+        if len(exact) != 1:
+            unmatched.append(f"{network}: {label} (no unique exact live plan match)")
+            continue
+
+        plan = exact[0]
+        plan_code = str(plan["variation_code"]).strip()
+        service_type = f"DATA_{network}"
+        override = PlanPriceOverride.query.filter_by(
+            service_type=service_type, plan_code=plan_code
+        ).first()
+        api_cost = Decimal(str(plan.get("variation_amount") or 0))
+        old_cost = (
+            Decimal(str(override.custom_cost))
+            if override is not None and override.custom_cost is not None
+            else api_cost
+        )
         preview.append({
-            "id": item.id,
-            "service_type": item.service_type,
-            "plan_code": item.plan_code,
-            "plan_name": item.plan_name,
+            "service_type": service_type,
+            "plan_code": plan_code,
+            "plan_name": str(plan.get("name") or label),
             "network": network,
-            "old_cost": str(old) if old is not None else None,
+            "old_cost": str(old_cost) if old_cost > 0 else None,
             "new_cost": str(price.quantize(Decimal("0.01"))),
             "data_size": str(raw.get("data_size") or ""),
             "validity": str(raw.get("validity") or ""),
         })
     return preview, unmatched
 
-
-def process_price_screenshot(file_id, mime_type="image/jpeg"):
-    image_bytes = _telegram_image_bytes(file_id)
-    rows = _extract_rows(image_bytes, mime_type=mime_type)
-    preview, unmatched = _build_preview(rows)
-    if not preview:
-        details = "\n".join(f"• {item}" for item in unmatched[:8])
-        return (
-            "⚠️ I read the screenshot, but none of its prices matched a unique existing plan. "
-            "No prices were changed.\n" + details
-        ), False
-    _save_pending({"items": preview, "unmatched": unmatched})
-    lines = ["🧾 PRICE UPDATE PREVIEW", "", "No database changes have been made yet."]
-    for item in preview[:25]:
-        old = f"₦{Decimal(item['old_cost']):,.2f}" if item["old_cost"] is not None else "Not set"
-        new = f"₦{Decimal(item['new_cost']):,.2f}"
-        label = item["plan_name"] or item["plan_code"]
-        lines.append(f"\n{item['network']} — {label}\nOld cost: {old}\nNew cost: {new}")
-    if len(preview) > 25:
-        lines.append(f"\n…and {len(preview) - 25} more matched plans.")
-    if unmatched:
-        lines.append("\n⚠️ Skipped (not changed):")
-        lines.extend(f"• {item}" for item in unmatched[:8])
-    lines.append("\nApprove the update below, or cancel it.")
-    return "\n".join(lines), True
-
-
-def pending_price_keyboard():
-    return {
-        "inline_keyboard": [[
-            {"text": "✅ Approve price updates", "callback_data": "price_update:approve"},
-            {"text": "❌ Cancel", "callback_data": "price_update:cancel"},
-        ]]
-    }
-
-
-def apply_pending_price_update():
-    row = _get_setting()
-    if row is None:
-        return "There is no pending price update to approve."
-    try:
-        payload = json.loads(row.value or "{}")
-        items = payload.get("items") or []
-        if not items:
-            _clear_pending()
-            return "The pending price update was empty. Nothing was changed."
-        updated = 0
-        for entry in items:
-            plan = PlanPriceOverride.query.filter_by(
-                id=int(entry["id"]),
-                service_type=entry["service_type"],
-                plan_code=entry["plan_code"],
-            ).with_for_update().first()
-            if plan is None:
-                raise RuntimeError("A plan changed since the preview. No updates were applied; please upload the screenshot again.")
-            price = Decimal(entry["new_cost"])
-            if not price.is_finite() or price <= 0:
-                raise ValueError("A proposed price is invalid.")
-            plan.custom_cost = price
-            updated += 1
-        db.session.commit()
-        _clear_pending()
-        return f"✅ Successfully updated {updated} plan cost price(s). Existing markup rules still determine customer selling prices."
-    except Exception:
-        db.session.rollback()
-        logger.exception("Telegram screenshot price update failed")
-        raise
-
-
-def cancel_pending_price_update():
-    _clear_pending()
-    return "❌ Pending screenshot price update cancelled. No prices were changed."
