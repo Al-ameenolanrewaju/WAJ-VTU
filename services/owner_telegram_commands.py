@@ -146,6 +146,7 @@ def _help_message():
         "/users — total customer count\n"
         "/transactions — today's transaction overview\n"
         "/wallet — combined customer wallet balance\n"
+        "Send a data-plan price screenshot to prepare a price update for approval.\n"
         "/help — show this guide"
     )
 
@@ -218,7 +219,8 @@ def telegram_webhook():
         return jsonify({"ok": False}), 403
 
     update = request.get_json(silent=True) or {}
-    callback = update.get("callback_query") or {}\n    message = update.get("message") or update.get("edited_message") or callback.get("message") or {}
+    callback = update.get("callback_query") or {}
+    message = update.get("message") or update.get("edited_message") or callback.get("message") or {}
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
     owner_chat_id = os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip()
