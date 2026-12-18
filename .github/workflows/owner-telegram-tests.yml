@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "services/owner_telegram.py"
-      - "services/owner_telegram_commands.py"
+      - "services/owner_telegram_commands.py"\n      - "services/telegram_screenshot_pricing.py"
       - "tests/test_owner_telegram_commands.py"
       - "app.py"
       - "docs/OWNER_TELEGRAM_SETUP.md"
@@ -17,7 +17,7 @@ on:
   push:
     branches:
       - "feat/comprehensive-owner-telegram-activity"
-      - "feat/owner-telegram-stats-commands"
+      - "feat/owner-telegram-stats-commands"\n      - "feat/telegram-screenshot-price-updates"
       - "feat/telegram-provider-failure-diagnostics"
 
 jobs:
