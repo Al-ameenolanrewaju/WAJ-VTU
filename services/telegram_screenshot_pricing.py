@@ -75,7 +75,7 @@ def _extract_rows(image_bytes, mime_type="image/jpeg"):
     api_key = os.getenv("GROQ_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError("GROQ_API_KEY is not configured; screenshot reading is unavailable.")
-    model = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
+    model = os.getenv("GROQ_VISION_MODEL", "qwen/qwen3.8-27b").strip()
     encoded = base64.b64encode(image_bytes).decode("ascii")
     prompt = (
         "Read the actual provider price-list in this screenshot. Return ONLY valid JSON in this schema: "
@@ -109,7 +109,21 @@ def _extract_rows(image_bytes, mime_type="image/jpeg"):
         },
         timeout=60,
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except requests.HTTPError as exc:
+        # Keep the provider's diagnostic in server logs without exposing credentials.
+        detail = (getattr(response, "text", "") or "")[:1200]
+        logger.error(
+            "Groq screenshot vision request failed: status=%s model=%s response=%s",
+            response.status_code,
+            model,
+            detail,
+        )
+        raise RuntimeError(
+            f"Screenshot reading service rejected the request (HTTP {response.status_code}). "
+            "The administrator can inspect the server logs for the provider's diagnostic."
+        ) from exc
     body = response.json()
     text = body["choices"][0]["message"]["content"]
     parsed = json.loads(text)
