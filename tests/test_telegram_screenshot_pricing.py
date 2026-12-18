@@ -26,7 +26,7 @@ def pricing_app(monkeypatch):
 
 def test_preview_matches_live_plan_and_does_not_write_price(pricing_app, monkeypatch):
     monkeypatch.setattr(
-        "provider.fetch_data_variations",
+        "provider._fetch_swiftbills_data_variations",
         lambda network: [{
             "name": "MTN 1GB - 30 Days",
             "variation_code": "mtn-1gb-30",
@@ -49,7 +49,7 @@ def test_preview_matches_live_plan_and_does_not_write_price(pricing_app, monkeyp
 
 def test_ambiguous_or_unmatched_plan_is_skipped(pricing_app, monkeypatch):
     monkeypatch.setattr(
-        "provider.fetch_data_variations",
+        "provider._fetch_swiftbills_data_variations",
         lambda network: [
             {"name": "MTN 1GB", "variation_code": "mtn-a", "variation_amount": "250"},
             {"name": "MTN 1GB", "variation_code": "mtn-b", "variation_amount": "255"},
@@ -135,7 +135,7 @@ def test_cancel_pending_update_does_not_change_prices(pricing_app):
 
 def test_duplicate_screenshot_rows_are_skipped(pricing_app, monkeypatch):
     monkeypatch.setattr(
-        "provider.fetch_data_variations",
+        "provider._fetch_swiftbills_data_variations",
         lambda network: [{
             "name": "MTN 1GB",
             "variation_code": "mtn-1gb",
@@ -154,7 +154,7 @@ def test_duplicate_screenshot_rows_are_skipped(pricing_app, monkeypatch):
 
 def test_screenshot_plan_id_matches_swiftbills_variation_code(pricing_app, monkeypatch):
     monkeypatch.setattr(
-        "provider.fetch_data_variations",
+        "provider._fetch_swiftbills_data_variations",
         lambda network: [{
             "name": "MTN 500MB DATA SHARE (7 days)",
             "variation_code": "swiftbills:1:250",
@@ -198,7 +198,7 @@ def test_supplier_screenshot_eight_available_mtn_plans_match_by_id(pricing_app, 
         for i, (size, plan_id, _price) in enumerate(supplier_rows)
     ]
     monkeypatch.setattr(
-        "provider.fetch_data_variations",
+        "provider._fetch_swiftbills_data_variations",
         lambda network: live if network == "MTN" else [],
     )
     with pricing_app.app_context():
