@@ -137,3 +137,19 @@ def test_existing_pending_screenshot_blocks_manual_adjustment(app_context):
     assert handled is True
     assert has_preview is False
     assert "already awaiting approval" in reply
+
+
+
+def test_size_matching_treats_one_gb_and_one_point_zero_gb_as_same(app_context, monkeypatch):
+    fake_catalogue(monkeypatch, [{
+        "name": "MTN 1.0GB DATA SHARE (30 days)",
+        "variation_code": "swiftbills:1:251",
+        "variation_amount": "500",
+        "plan_id": "251",
+    }])
+    reply, has_preview, handled = manual.process_manual_price_adjustment(
+        "add ₦5 to MTN 1GB monthly"
+    )
+    assert handled is True
+    assert has_preview is True
+    assert "Proposed cost: ₦505.00" in reply
