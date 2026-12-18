@@ -21,7 +21,9 @@ Do not commit either value to Git, put them in source code, or send the bot toke
 
 After setup, the bot sends activity alerts and accepts private owner commands through a Telegram webhook. Set the following additional Render environment variable:
 
-- `TELEGRAM_WEBHOOK_SECRET`: a random secret string (letters, numbers, `_` and `-`; keep it private).\n- `GROQ_API_KEY`: required for AI vision extraction (the same Groq key used by the WAJ AI integration can be reused).\n- `GROQ_VISION_MODEL`: optional; defaults to `meta-llama/llama-4-scout-17b-16e-instruct`.
+- `TELEGRAM_WEBHOOK_SECRET`: a random secret string (letters, numbers, `_` and `-`; keep it private).
+- `GROQ_API_KEY`: required for AI vision extraction (the same Groq key used by the WAJ AI integration can be reused).
+- `GROQ_VISION_MODEL`: optional; defaults to `meta-llama/llama-4-scout-17b-16e-instruct`.
 
 Register the webhook once after deployment from a secure local terminal (replace the placeholders; do not share the token):
 
