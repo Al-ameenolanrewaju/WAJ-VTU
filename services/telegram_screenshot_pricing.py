@@ -1,0 +1,241 @@
+"""Screenshot-driven owner price updates for the WAJ VTU Telegram bot.
+
+Images are interpreted by Groq vision, matched conservatively against existing
+PlanPriceOverride rows, previewed to the owner, and only applied after approval.
+"""
+import base64
+import json
+import logging
+import os
+import re
+from decimal import Decimal, InvalidOperation
+
+import requests
+
+from models import db, MarketingSetting, PlanPriceOverride
+
+logger = logging.getLogger("waj.owner_telegram.pricing")
+PENDING_KEY = "TELEGRAM_PENDING_SCREENSHOT_PRICE_UPDATE"
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
+NETWORKS = ("MTN", "AIRTEL", "GLO", "9MOBILE")
+
+
+def _normalise(value):
+    return re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+
+
+def _get_setting():
+    return MarketingSetting.query.filter_by(key=PENDING_KEY).first()
+
+
+def _save_pending(payload):
+    row = _get_setting()
+    if row is None:
+        row = MarketingSetting(key=PENDING_KEY, value="{}", description="Pending Telegram screenshot price update")
+        db.session.add(row)
+    row.value = json.dumps(payload, ensure_ascii=False)
+    db.session.commit()
+
+
+def _clear_pending():
+    row = _get_setting()
+    if row is not None:
+        db.session.delete(row)
+        db.session.commit()
+
+
+def _telegram_image_bytes(file_id):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("Telegram bot token is not configured.")
+    response = requests.get(
+        f"https://api.telegram.org/bot{token}/getFile",
+        params={"file_id": file_id},
+        timeout=15,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if not payload.get("ok"):
+        raise RuntimeError("Telegram could not retrieve that image.")
+    file_path = (payload.get("result") or {}).get("file_path")
+    if not file_path:
+        raise RuntimeError("Telegram did not return an image file.")
+    image_response = requests.get(
+        f"https://api.telegram.org/file/bot{token}/{file_path}",
+        timeout=20,
+    )
+    image_response.raise_for_status()
+    data = image_response.content
+    if not data or len(data) > MAX_IMAGE_BYTES:
+        raise ValueError("Please send a clear image smaller than 8 MB.")
+    return data
+
+
+def _extract_rows(image_bytes, mime_type="image/jpeg"):
+    api_key = os.getenv("GROQ_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("GROQ_API_KEY is not configured; screenshot reading is unavailable.")
+    model = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
+    encoded = base64.b64encode(image_bytes).decode("ascii")
+    prompt = (
+        "Read this VTU/data-plan price-list screenshot. Return ONLY valid JSON in this schema: "
+        '{"rows":[{"network":"MTN|AIRTEL|GLO|9MOBILE","plan_name":"exact plan label",'
+        '"data_size":"as shown or empty","validity":"as shown or empty","price":"numeric naira amount"}]}. '
+        "Do not guess unreadable values. Omit rows with unclear prices. Do not include selling prices "
+        "unless they are explicitly shown as the listed price. Preserve plan labels faithfully."
+    )
+    response = requests.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        json={
+            "model": model,
+            "temperature": 0,
+            "response_format": {"type": "json_object"},
+            "messages": [{
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {
+                        "url": f"data:{mime_type};base64,{encoded}"
+                    }},
+                ],
+            }],
+        },
+        timeout=60,
+    )
+    response.raise_for_status()
+    body = response.json()
+    text = body["choices"][0]["message"]["content"]
+    parsed = json.loads(text)
+    rows = parsed.get("rows")
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("I couldn't identify any complete plan prices in that screenshot.")
+    return rows
+
+
+def _network_from_service(service_type):
+    value = _normalise(service_type)
+    matches = [network for network in NETWORKS if _normalise(network) in value]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _build_preview(rows):
+    overrides = PlanPriceOverride.query.all()
+    by_network = {}
+    for item in overrides:
+        network = _network_from_service(item.service_type)
+        if network:
+            by_network.setdefault(network, []).append(item)
+
+    preview = []
+    unmatched = []
+    for raw in rows:
+        network = str(raw.get("network", "")).upper().strip()
+        if network not in NETWORKS:
+            unmatched.append(str(raw.get("plan_name") or "Unknown plan"))
+            continue
+        try:
+            price = Decimal(str(raw.get("price", "")).replace(",", "").replace("₦", "").strip())
+            if not price.is_finite() or price <= 0 or price > Decimal("1000000"):
+                raise InvalidOperation
+        except (InvalidOperation, ValueError):
+            unmatched.append(str(raw.get("plan_name") or "Unreadable price"))
+            continue
+        label = str(raw.get("plan_name") or "").strip()
+        if not label:
+            unmatched.append("Plan label missing")
+            continue
+
+        candidates = by_network.get(network, [])
+        exact = [item for item in candidates if _normalise(item.plan_name) == _normalise(label)]
+        if len(exact) != 1:
+            # Only accept a unique exact match. Never fuzzy-match a plan and risk changing the wrong SKU.
+            unmatched.append(f"{network}: {label} (no unique exact plan match)")
+            continue
+        item = exact[0]
+        old = Decimal(str(item.custom_cost)) if item.custom_cost is not None else None
+        preview.append({
+            "id": item.id,
+            "service_type": item.service_type,
+            "plan_code": item.plan_code,
+            "plan_name": item.plan_name,
+            "network": network,
+            "old_cost": str(old) if old is not None else None,
+            "new_cost": str(price.quantize(Decimal("0.01"))),
+            "data_size": str(raw.get("data_size") or ""),
+            "validity": str(raw.get("validity") or ""),
+        })
+    return preview, unmatched
+
+
+def process_price_screenshot(file_id, mime_type="image/jpeg"):
+    image_bytes = _telegram_image_bytes(file_id)
+    rows = _extract_rows(image_bytes, mime_type=mime_type)
+    preview, unmatched = _build_preview(rows)
+    if not preview:
+        details = "\n".join(f"• {item}" for item in unmatched[:8])
+        return (
+            "⚠️ I read the screenshot, but none of its prices matched a unique existing plan. "
+            "No prices were changed.\n" + details
+        ), False
+    _save_pending({"items": preview, "unmatched": unmatched})
+    lines = ["🧾 PRICE UPDATE PREVIEW", "", "No database changes have been made yet."]
+    for item in preview[:25]:
+        old = f"₦{Decimal(item['old_cost']):,.2f}" if item["old_cost"] is not None else "Not set"
+        new = f"₦{Decimal(item['new_cost']):,.2f}"
+        label = item["plan_name"] or item["plan_code"]
+        lines.append(f"\n{item['network']} — {label}\nOld cost: {old}\nNew cost: {new}")
+    if len(preview) > 25:
+        lines.append(f"\n…and {len(preview) - 25} more matched plans.")
+    if unmatched:
+        lines.append("\n⚠️ Skipped (not changed):")
+        lines.extend(f"• {item}" for item in unmatched[:8])
+    lines.append("\nApprove the update below, or cancel it.")
+    return "\n".join(lines), True
+
+
+def pending_price_keyboard():
+    return {
+        "inline_keyboard": [[
+            {"text": "✅ Approve price updates", "callback_data": "price_update:approve"},
+            {"text": "❌ Cancel", "callback_data": "price_update:cancel"},
+        ]]
+    }
+
+
+def apply_pending_price_update():
+    row = _get_setting()
+    if row is None:
+        return "There is no pending price update to approve."
+    try:
+        payload = json.loads(row.value or "{}")
+        items = payload.get("items") or []
+        if not items:
+            _clear_pending()
+            return "The pending price update was empty. Nothing was changed."
+        updated = 0
+        for entry in items:
+            plan = PlanPriceOverride.query.filter_by(
+                id=int(entry["id"]),
+                service_type=entry["service_type"],
+                plan_code=entry["plan_code"],
+            ).with_for_update().first()
+            if plan is None:
+                raise RuntimeError("A plan changed since the preview. No updates were applied; please upload the screenshot again.")
+            price = Decimal(entry["new_cost"])
+            if not price.is_finite() or price <= 0:
+                raise ValueError("A proposed price is invalid.")
+            plan.custom_cost = price
+            updated += 1
+        db.session.commit()
+        _clear_pending()
+        return f"✅ Successfully updated {updated} plan cost price(s). Existing markup rules still determine customer selling prices."
+    except Exception:
+        db.session.rollback()
+        logger.exception("Telegram screenshot price update failed")
+        raise
+
+
+def cancel_pending_price_update():
+    _clear_pending()
+    return "❌ Pending screenshot price update cancelled. No prices were changed."
