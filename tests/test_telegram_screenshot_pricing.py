@@ -149,3 +149,29 @@ def test_duplicate_screenshot_rows_are_skipped(pricing_app, monkeypatch):
         ])
         assert preview == []
         assert any("duplicate plan row" in item for item in skipped)
+
+
+
+def test_screenshot_plan_id_matches_swiftbills_variation_code(pricing_app, monkeypatch):
+    monkeypatch.setattr(
+        "provider.fetch_data_variations",
+        lambda network: [{
+            "name": "MTN 500MB DATA SHARE (7 days)",
+            "variation_code": "swiftbills:1:250",
+            "variation_amount": "220",
+            "plan_id": "250",
+        }] if network == "MTN" else [],
+    )
+    with pricing_app.app_context():
+        preview, skipped = pricing._build_preview([{
+            "network": "MTN",
+            "plan_name": "500MB",
+            "plan_id": "250",
+            "data_size": "500MB",
+            "validity": "Weekly",
+            "price": "195",
+        }])
+        assert len(preview) == 1
+        assert preview[0]["plan_code"] == "swiftbills:1:250"
+        assert preview[0]["new_cost"] == "195.00"
+        assert skipped == []
