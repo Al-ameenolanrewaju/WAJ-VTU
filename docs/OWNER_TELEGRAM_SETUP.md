@@ -21,7 +21,7 @@ Do not commit either value to Git, put them in source code, or send the bot toke
 
 After setup, the bot sends activity alerts and accepts private owner commands through a Telegram webhook. Set the following additional Render environment variable:
 
-- `TELEGRAM_WEBHOOK_SECRET`: a random secret string (letters, numbers, `_` and `-`; keep it private).
+- `TELEGRAM_WEBHOOK_SECRET`: a random secret string (letters, numbers, `_` and `-`; keep it private).\n- `GROQ_API_KEY`: required for AI vision extraction (the same Groq key used by the WAJ AI integration can be reused).\n- `GROQ_VISION_MODEL`: optional; defaults to `meta-llama/llama-4-scout-17b-16e-instruct`.
 
 Register the webhook once after deployment from a secure local terminal (replace the placeholders; do not share the token):
 
@@ -70,3 +70,14 @@ Messages are sent only after the database commit. Telegram delivery errors are l
 - The integration is inactive until both environment variables are present.
 - This integration intentionally does not send customer passwords, payment credentials, wallet secrets, or full provider payloads.
 - Page visits and navigation are intentionally excluded to prevent notification flooding. Successful website login/logout events are explicitly reported. Failed login attempts are not currently sent individually, to avoid alert flooding from repeated attempts; add a rate-limited security digest if that is required.
+
+
+## Update data-plan prices using a screenshot
+
+The owner can send a data-plan price-list screenshot directly to the bot's private chat. The bot reads the image using Groq vision, then checks each extracted plan against the current live provider plan catalogue. Only unique exact plan-name matches are eligible; unclear, unknown, or ambiguous rows are skipped.
+
+The bot shows a preview with the current cost and proposed new cost. No price is changed until the owner presses **Approve price updates**. **Cancel** discards the pending preview. Only one preview can be pending at a time so a later screenshot cannot silently replace an earlier one.
+
+Approved values update the existing `PlanPriceOverride.custom_cost` records for `DATA_MTN`, `DATA_AIRTEL`, `DATA_GLO`, and `DATA_9MOBILE`. The normal service markup rules continue to calculate customer selling prices. Each approval is written to the admin audit log, and the daily deal price is refreshed.
+
+Send a clear screenshot showing the network, exact plan name, and price. The bot does not guess unreadable prices and does not update airtime, cable, electricity, or other non-data products from screenshots.
