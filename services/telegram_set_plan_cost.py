@@ -10,16 +10,16 @@ logger = logging.getLogger("waj.owner_telegram.set_plan_cost")
 PENDING_KEY = "TELEGRAM_PENDING_SET_PLAN_COST"
 NETWORKS = ("MTN", "AIRTEL", "GLO", "9MOBILE")
 _SET_RE = re.compile(
-    r"^\\s*(?:set|enable)\\s+(?P<network>MTN|AIRTEL|GLO|9MOBILE)\\s+"
-    r"(?P<size>\\d+(?:\\.\\d+)?\\s*(?:GB|MB))\\s+"
-    r"(?P<period>daily|weekly|monthly)\\s+(?:at|to|cost\\s+to)\\s*₦?\\s*"
-    r"(?P<amount>\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)\\s*$",
+    r"^\s*(?:set|enable)\s+(?P<network>MTN|AIRTEL|GLO|9MOBILE)\s+"
+    r"(?P<size>\d+(?:\.\d+)?\s*(?:GB|MB))\s+"
+    r"(?P<period>daily|weekly|monthly)\s+(?:at|to|cost\s+to)\s*₦?\s*"
+    r"(?P<amount>\d+(?:,\d{3})*(?:\.\d{1,2})?)\s*$",
     re.IGNORECASE,
 )
 
 
 def _size_key(value):
-    match = re.search(r"(\\d+(?:\\.\\d+)?)\\s*(GB|MB)", str(value or ""), re.IGNORECASE)
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(GB|MB)", str(value or ""), re.IGNORECASE)
     if not match:
         return ""
     amount = Decimal(match.group(1))
@@ -44,7 +44,7 @@ def _build_item(network, size, period, amount):
         name = str(plan.get("name") or "")
         if _size_key(name) != wanted_size:
             continue
-        days = re.search(r"\\((\\d+)\\s*days?\\)", name, re.IGNORECASE)
+        days = re.search(r"\((\d+)\s*days?\)", name, re.IGNORECASE)
         if days and days.group(1) == wanted_days and str(plan.get("variation_code") or "").strip():
             matches.append(plan)
     unique = {str(p.get("variation_code")): p for p in matches}
@@ -78,7 +78,7 @@ def process_set_plan_cost(text):
     match = _SET_RE.match(str(text or ""))
     if not match:
         # Recognize incomplete set/enable commands so they get useful guidance, not generic help.
-        if re.match(r"^\\s*(?:set|enable)\\b", str(text or ""), re.IGNORECASE):
+        if re.match(r"^\s*(?:set|enable)\b", str(text or ""), re.IGNORECASE):
             return (
                 "⚠️ Specify the network, plan size, validity and provider cost. Example: "
                 "'Enable MTN 5GB monthly at ₦1,850'. The amount is before customer markup.",
@@ -108,12 +108,12 @@ def process_set_plan_cost(text):
     ))
     db.session.commit()
     reply = (
-        "🧾 SET PROVIDER COST PREVIEW\\n\\n"
-        "No database changes have been made yet.\\n\\n"
-        f"{item['plan_name']}\\n"
-        f"Current provider cost: ₦{Decimal(item['old_cost']):,.2f}\\n"
-        f"New provider cost: ₦{Decimal(item['new_cost']):,.2f}\\n\\n"
-        "This is the cost BEFORE markup. Existing markup rules will calculate the customer selling price.\\n\\n"
+        "🧾 SET PROVIDER COST PREVIEW\n\n"
+        "No database changes have been made yet.\n\n"
+        f"{item['plan_name']}\n"
+        f"Current provider cost: ₦{Decimal(item['old_cost']):,.2f}\n"
+        f"New provider cost: ₦{Decimal(item['new_cost']):,.2f}\n\n"
+        "This is the cost BEFORE markup. Existing markup rules will calculate the customer selling price.\n\n"
         "Approve this change, or cancel it."
     )
     return reply, True, True
