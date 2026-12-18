@@ -176,7 +176,21 @@ def handle_owner_command(text, session):
     return "I don't recognize that option. Use the buttons below or send /help."
 
 
-def _send_reply(chat_id, message):
+def _answer_callback(callback_query_id, text):
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token or not callback_query_id:
+        return
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{token}/answerCallbackQuery",
+            json={"callback_query_id": callback_query_id, "text": text, "show_alert": False},
+            timeout=8,
+        ).raise_for_status()
+    except requests.RequestException as exc:
+        logger.warning("Owner Telegram callback acknowledgement failed (%s)", type(exc).__name__)
+
+
+def _send_reply(chat_id, message, reply_markup=None):
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         return
@@ -187,7 +201,7 @@ def _send_reply(chat_id, message):
                 "chat_id": str(chat_id),
                 "text": message,
                 "disable_web_page_preview": True,
-                "reply_markup": OWNER_REPLY_KEYBOARD,
+                "reply_markup": reply_markup or OWNER_REPLY_KEYBOARD,
             },
             timeout=8,
         )
@@ -209,6 +223,51 @@ def telegram_webhook():
     chat_id = chat.get("id")
     owner_chat_id = os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip()
     if not chat_id or str(chat_id) != owner_chat_id:
+        return jsonify({"ok": True}), 200
+
+    callback = update.get("callback_query") or {}
+    if callback:
+        callback_message = callback.get("message") or {}
+        callback_chat = callback_message.get("chat") or {}
+        if str(callback_chat.get("id", "")) != owner_chat_id:
+            return jsonify({"ok": True}), 200
+        callback_id = callback.get("id")
+        action = callback.get("data", "")
+        try:
+            if action == "price_update:approve":
+                from services.telegram_screenshot_pricing import apply_pending_price_update
+                reply = apply_pending_price_update()
+            elif action == "price_update:cancel":
+                from services.telegram_screenshot_pricing import cancel_pending_price_update
+                reply = cancel_pending_price_update()
+            else:
+                reply = "Unknown action."
+            if callback_id:
+                _answer_callback(callback_id, "Price update processed.")
+            _send_reply(chat_id, reply)
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Owner Telegram price approval failed")
+            if callback_id:
+                _answer_callback(callback_id, "Update failed. No prices were confirmed.")
+            _send_reply(chat_id, "⚠️ The price update failed. No prices were changed. Please retry or inspect the server logs.")
+        return jsonify({"ok": True}), 200
+
+    photos = message.get("photo") or []
+    if photos:
+        try:
+            from services.telegram_screenshot_pricing import process_price_screenshot, pending_price_keyboard
+            photo = photos[-1]
+            reply, has_preview = process_price_screenshot(
+                photo.get("file_id"),
+                mime_type="image/jpeg",
+            )
+            _send_reply(chat_id, reply, reply_markup=pending_price_keyboard() if has_preview else None)
+        except Exception as exc:
+            db.session.rollback()
+            current_app.logger.exception("Owner Telegram screenshot price extraction failed")
+            safe_reason = str(exc)[:220]
+            _send_reply(chat_id, f"⚠️ I couldn't process that screenshot. No prices were changed.\nReason: {safe_reason}")
         return jsonify({"ok": True}), 200
 
     text = message.get("text", "")
