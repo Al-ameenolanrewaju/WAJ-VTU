@@ -1202,6 +1202,12 @@ def handle_chat_message(app, db, user, text, chat_id, provider_phone):
                         db_SupportTicket.status.in_(["OPEN", "IN_PROGRESS"])
                     ).order_by(db_SupportTicket.id.desc()).first()
                     if tkt:
+                        from models import SupportMessage
+                        db.session.add(SupportMessage(
+                            ticket_id=tkt.id, user_id=tkt.user_id,
+                            customer_phone=tkt.customer_phone, direction="OUTBOUND",
+                            body=reply_msg, delivery_status="SENT",
+                        ))
                         now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
                         note = f"[{now_str} Admin WhatsApp]: {reply_msg}"
                         tkt.admin_notes = (tkt.admin_notes + "\n\n" + note) if tkt.admin_notes else note
