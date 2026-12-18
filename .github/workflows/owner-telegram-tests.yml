@@ -23,6 +23,7 @@ on:
       - "feat/owner-telegram-stats-commands"
       - "feat/telegram-screenshot-price-updates"
       - "feat/telegram-provider-failure-diagnostics"
+      - "feat/telegram-manual-price-adjustments"
 
 jobs:
   owner-telegram-tests:
