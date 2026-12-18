@@ -132,6 +132,8 @@ def _build_preview(rows):
 
     preview = []
     unmatched = []
+    seen_plan_codes = set()
+    duplicate_plan_codes = set()
     for raw in rows:
         network = str(raw.get("network", "")).upper().strip()
         if network not in NETWORKS:
@@ -164,6 +166,18 @@ def _build_preview(rows):
 
         plan = exact[0]
         plan_code = str(plan["variation_code"]).strip()
+        plan_key = (network, plan_code)
+        if plan_key in duplicate_plan_codes:
+            continue
+        if plan_key in seen_plan_codes:
+            duplicate_plan_codes.add(plan_key)
+            preview = [
+                item for item in preview
+                if not (item["network"] == network and item["plan_code"] == plan_code)
+            ]
+            unmatched.append(f"{network}: {label} (duplicate plan row in screenshot; skipped to avoid conflicting prices)")
+            continue
+        seen_plan_codes.add(plan_key)
         service_type = f"DATA_{network}"
         override = PlanPriceOverride.query.filter_by(
             service_type=service_type, plan_code=plan_code
