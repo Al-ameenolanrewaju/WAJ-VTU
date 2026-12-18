@@ -5,7 +5,9 @@ on:
     paths:
       - "services/owner_telegram.py"
       - "services/owner_telegram_commands.py"
+      - "services/telegram_screenshot_pricing.py"
       - "tests/test_owner_telegram_commands.py"
+      - "tests/test_telegram_screenshot_pricing.py"
       - "app.py"
       - "docs/OWNER_TELEGRAM_SETUP.md"
       - "tests/test_owner_telegram.py"
@@ -18,6 +20,7 @@ on:
     branches:
       - "feat/comprehensive-owner-telegram-activity"
       - "feat/owner-telegram-stats-commands"
+      - "feat/telegram-screenshot-price-updates"
       - "feat/telegram-provider-failure-diagnostics"
 
 jobs:
@@ -41,4 +44,4 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
       - name: Run owner Telegram tests
-        run: python -m pytest tests/test_owner_telegram.py tests/test_owner_telegram_commands.py -q
+        run: python -m pytest tests/test_owner_telegram.py tests/test_owner_telegram_commands.py tests/test_telegram_screenshot_pricing.py -q

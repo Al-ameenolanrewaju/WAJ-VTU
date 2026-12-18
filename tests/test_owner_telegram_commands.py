@@ -185,3 +185,59 @@ def test_webhook_accepts_keyboard_button_text(client, monkeypatch):
     )
     assert response.status_code == 200
     assert sent == [(123456, "handled: 📊 Today's Stats")]
+
+
+
+def test_owner_photo_creates_price_preview_without_applying(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        "services.telegram_screenshot_pricing.process_price_screenshot",
+        lambda file_id, mime_type: ("PRICE PREVIEW", True),
+    )
+    monkeypatch.setattr(
+        "services.telegram_screenshot_pricing.pending_price_keyboard",
+        lambda: {"inline_keyboard": [[{"text": "Approve", "callback_data": "price_update:approve"}]]},
+    )
+    monkeypatch.setattr(commands, "_send_reply", lambda chat_id, message, reply_markup=None: sent.append((chat_id, message, reply_markup)))
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-test-secret"},
+        json={"message": {"chat": {"id": 123456}, "photo": [{"file_id": "small"}, {"file_id": "large"}]}},
+    )
+    assert response.status_code == 200
+    assert sent[0][0:2] == (123456, "PRICE PREVIEW")
+    assert sent[0][2]["inline_keyboard"]
+
+
+def test_owner_approval_callback_is_owner_scoped(client, monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        "services.telegram_screenshot_pricing.apply_pending_price_update",
+        lambda: "UPDATED 2 PLANS",
+    )
+    monkeypatch.setattr(commands, "_answer_callback", lambda *args: None)
+    monkeypatch.setattr(commands, "_send_reply", lambda chat_id, message, reply_markup=None: sent.append((chat_id, message)))
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-test-secret"},
+        json={"callback_query": {
+            "id": "callback-1",
+            "data": "price_update:approve",
+            "message": {"chat": {"id": 123456}},
+        }},
+    )
+    assert response.status_code == 200
+    assert sent == [(123456, "UPDATED 2 PLANS")]
+
+
+def test_non_owner_photo_is_ignored(client, monkeypatch):
+    monkeypatch.setattr(
+        "services.telegram_screenshot_pricing.process_price_screenshot",
+        lambda *args, **kwargs: pytest.fail("non-owner image must not be processed"),
+    )
+    response = client.post(
+        "/telegram/webhook",
+        headers={"X-Telegram-Bot-Api-Secret-Token": "webhook-test-secret"},
+        json={"message": {"chat": {"id": 999999}, "photo": [{"file_id": "private"}]}},
+    )
+    assert response.status_code == 200
