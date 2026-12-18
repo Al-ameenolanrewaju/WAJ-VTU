@@ -221,3 +221,33 @@ def test_supplier_screenshot_eight_available_mtn_plans_match_by_id(pricing_app, 
             f"{int(price)}.00" for _, _, price in supplier_rows
         }
         assert skipped == []
+
+
+
+def test_extract_rows_uses_current_groq_vision_model(monkeypatch):
+    class FakeResponse:
+        status_code = 200
+        text = ""
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": '{"rows":[{"network":"MTN","plan_name":"500MB","plan_id":"250","price":"195"}]}'}}]}
+
+    captured = {}
+
+    def fake_post(url, **kwargs):
+        captured["url"] = url
+        captured["payload"] = kwargs["json"]
+        return FakeResponse()
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.delenv("GROQ_VISION_MODEL", raising=False)
+    monkeypatch.setattr(pricing.requests, "post", fake_post)
+
+    rows = pricing._extract_rows(b"test-image")
+
+    assert captured["url"] == "https://api.groq.com/openai/v1/chat/completions"
+    assert captured["payload"]["model"] == "qwen/qwen3.8-27b"
+    assert rows[0]["plan_id"] == "250"
