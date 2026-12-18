@@ -1846,6 +1846,19 @@ def process_webhook_payload(req_data):
             ))
             db.session.commit()
 
+        # During human takeover, alert the support operator when the customer sends a follow-up.
+        if user.is_escalated and active_ticket:
+            admin_phone = os.getenv("ADMIN_PHONE", "").strip()
+            if admin_phone:
+                send_whatsapp_message(
+                    admin_phone,
+                    f"📩 *Customer replied to WAJ VTU support*\n"
+                    f"Ticket: {active_ticket.ticket_code}\n"
+                    f"Customer: {clean_phone}\n\n{text[:1200]}\n\n"
+                    f"Reply: /reply {clean_phone} Your message\n"
+                    f"Resolve: /resolve {clean_phone}",
+                )
+
         # Let the AI Chat Agent handle everything in a background thread!
         # This is CRITICAL so the webhook instantly returns 200 OK to WhatsApp
         import threading
