@@ -419,8 +419,14 @@ def _fetch_swiftbills_data_variations(network: str):
         for item in response:
             if not isinstance(item, dict):
                 continue
-            provider_network = item.get("network")
-            if str(provider_network).strip().upper() != network.upper():
+            provider_network = re.sub(r"[^A-Z0-9]+", "", str(item.get("network") or "").upper())
+            requested_network = re.sub(r"[^A-Z0-9]+", "", network.upper())
+            # SwiftBills may label a carrier's catalogue as e.g. "MTN DATA SHARE".
+            # Accept carrier-prefixed variants while preventing cross-network matches.
+            if not (
+                provider_network == requested_network
+                or provider_network.startswith(requested_network)
+            ):
                 continue
             plan_id = item.get("plan_id")
             raw_price = item.get("price")

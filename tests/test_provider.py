@@ -325,3 +325,27 @@ def test_data_purchase_http_error_preserves_body_and_status(monkeypatch):
     assert result["reason"] == "Plan is temporarily unavailable"
     assert result["data"]["http_status"] == 422
     assert result["data"]["provider_response"]["code"] == "PLAN_UNAVAILABLE"
+
+
+
+def test_fetch_swiftbills_data_variations_accepts_carrier_prefixed_catalogue_labels(monkeypatch):
+    import provider
+
+    monkeypatch.setattr(provider, "SWIFTBILLS_API_KEY", "test-key")
+    monkeypatch.setattr(provider, "_swiftbills_network_id", lambda network, service="data": "1")
+    monkeypatch.setattr(
+        provider,
+        "_swiftbills_request",
+        lambda endpoint, method="GET", payload=None: [
+            {"network": "MTN DATA SHARE", "plan_id": 250, "price": "195",
+             "datasize": "500MB", "type": "DATA SHARE", "day": "7"},
+            {"network": "AIRTEL", "plan_id": 999, "price": "100",
+             "datasize": "500MB", "type": "DATA SHARE", "day": "7"},
+        ],
+    )
+
+    plans = provider._fetch_swiftbills_data_variations("MTN")
+
+    assert len(plans) == 1
+    assert plans[0]["plan_id"] == "250"
+    assert plans[0]["variation_code"] == "swiftbills:1:250"
