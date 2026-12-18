@@ -20,7 +20,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 from models import (
     db, User, Transaction, InboundMessage, SavedService, ServiceMarkup, PaymentFeeTier, AdminAuditLog,
     Referral, ReferralReward, MarketingContent, MarketingCampaign, MarketingMessage, MarketingSetting,
-    SupportTicket, VisitorLog, PushSubscription, UserNotification, SocialTrafficClick, PlanPriceOverride
+    SupportTicket, SupportMessage, VisitorLog, PushSubscription, UserNotification, SocialTrafficClick, PlanPriceOverride
 )
 from wallet_service import generate_payment_link, get_payment_fee_percentage
 
@@ -1823,6 +1823,41 @@ def process_webhook_payload(req_data):
         user = get_or_create_user(chat_id)
         if user is None:
             return
+
+        # Persist every inbound WhatsApp message so the admin inbox has a durable transcript.
+        clean_phone = str(provider_phone).replace("+", "").strip()
+        active_ticket = SupportTicket.query.filter(
+            SupportTicket.status.in_(["OPEN", "IN_PROGRESS"]),
+            or_(
+                SupportTicket.user_id == user.id,
+                SupportTicket.customer_phone == clean_phone,
+                SupportTicket.customer_phone == f"+{clean_phone}",
+            ),
+        ).order_by(SupportTicket.created_at.desc()).first()
+        if not (message_id and SupportMessage.query.filter_by(provider_message_id=str(message_id)).first()):
+            db.session.add(SupportMessage(
+                ticket_id=active_ticket.id if active_ticket else None,
+                user_id=user.id,
+                customer_phone=clean_phone,
+                direction="INBOUND",
+                body=text,
+                provider_message_id=str(message_id) if message_id else None,
+                delivery_status="RECEIVED",
+            ))
+            db.session.commit()
+
+        # During human takeover, alert the support operator when the customer sends a follow-up.
+        if user.is_escalated and active_ticket:
+            admin_phone = os.getenv("ADMIN_PHONE", "").strip()
+            if admin_phone:
+                send_whatsapp_message(
+                    admin_phone,
+                    f"📩 *Customer replied to WAJ VTU support*\n"
+                    f"Ticket: {active_ticket.ticket_code}\n"
+                    f"Customer: {clean_phone}\n\n{text[:1200]}\n\n"
+                    f"Reply: /reply {clean_phone} Your message\n"
+                    f"Resolve: /resolve {clean_phone}",
+                )
 
         # Let the AI Chat Agent handle everything in a background thread!
         # This is CRITICAL so the webhook instantly returns 200 OK to WhatsApp
@@ -4248,6 +4283,17 @@ def admin_support():
             </div>
             """
 
+        transcript_rows = SupportMessage.query.filter_by(ticket_id=tkt.id).order_by(SupportMessage.created_at.asc()).all()
+        transcript_html = ""
+        if transcript_rows:
+            transcript_items = "".join(
+                f'<div style="display:flex;justify-content:{"flex-end" if item.direction == "OUTBOUND" else "flex-start"};margin:6px 0;">'
+                f'<div style="max-width:88%;padding:9px 12px;border-radius:10px;background:{"#dcfce7" if item.direction == "OUTBOUND" else "#f1f5f9"};color:#0f172a;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;">'
+                f'<b style="display:block;font-size:10px;color:#64748b;margin-bottom:4px;">{"ADMIN" if item.direction == "OUTBOUND" else "CUSTOMER"} · {escape(format_admin_datetime(item.created_at))}</b>{escape(item.body)}</div></div>'
+                for item in transcript_rows
+            )
+            transcript_html = f'<div style="margin-top:12px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;"><b style="font-size:11px;color:#475569;">WHATSAPP CONVERSATION</b>{transcript_items}</div>'
+
         action_forms = ""
         if tkt.status != "RESOLVED":
             action_forms = f"""
@@ -4307,6 +4353,7 @@ def admin_support():
             </div>
 
             {notes_html}
+            {transcript_html}
             {action_forms}
         </div>
         """
@@ -4387,7 +4434,19 @@ def admin_support_reply(ticket_code):
         f"{reply_text}\n\n"
         f"🛡️ *Security Reminder:* WAJ VTU staff will NEVER ask for your Transaction PIN, password, or bank OTP."
     )
-    send_whatsapp_message(ticket.customer_phone, wa_message)
+    delivered = send_whatsapp_message(ticket.customer_phone, wa_message)
+    if not delivered:
+        record_admin_audit(session.get("username", "Admin"), "support_reply", False, f"WhatsApp delivery failed for {ticket.ticket_code}")
+        return redirect(url_for("admin_support", msg="WhatsApp could not send the reply. The message was not marked as sent; check Meta credentials and delivery logs."))
+
+    db.session.add(SupportMessage(
+        ticket_id=ticket.id,
+        user_id=ticket.user_id,
+        customer_phone=ticket.customer_phone,
+        direction="OUTBOUND",
+        body=reply_text,
+        delivery_status="SENT",
+    ))
 
     # Record in ticket notes & set status to IN_PROGRESS
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -4438,7 +4497,20 @@ def admin_support_resolve(ticket_code):
         f"Your automated WhatsApp assistant is now fully active! If you need any further assistance, simply send us a message here.\n\n"
         f"Thank you for choosing WAJ VTU!"
     )
-    send_whatsapp_message(ticket.customer_phone, wa_message)
+    delivered = send_whatsapp_message(ticket.customer_phone, wa_message)
+    if not delivered:
+        db.session.rollback()
+        record_admin_audit(session.get("username", "Admin"), "support_resolve", False, f"WhatsApp resolution notice failed for {ticket.ticket_code}")
+        return redirect(url_for("admin_support", msg="WhatsApp could not deliver the resolution notice. The ticket remains open; try again after checking Meta."))
+
+    db.session.add(SupportMessage(
+        ticket_id=ticket.id,
+        user_id=ticket.user_id,
+        customer_phone=ticket.customer_phone,
+        direction="OUTBOUND",
+        body=wa_message,
+        delivery_status="SENT",
+    ))
 
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     admin_name = session.get("username", "Admin")

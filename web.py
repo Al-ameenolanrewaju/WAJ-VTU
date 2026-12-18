@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session, send_file, jsonify
 
-from models import db, Transaction, SavedService, User, SupportTicket
+from models import db, Transaction, SavedService, User, SupportTicket, SupportMessage
 from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
@@ -284,6 +284,15 @@ def support_form_popup():
             status="OPEN"
         )
         db.session.add(new_ticket)
+        db.session.flush()
+        db.session.add(SupportMessage(
+            ticket_id=new_ticket.id,
+            user_id=user_record.id if user_record else None,
+            customer_phone=contact_phone,
+            direction="INBOUND",
+            body=f"Support request: {description}",
+            delivery_status="RECEIVED",
+        ))
 
         if user_record:
             user_record.is_escalated = True

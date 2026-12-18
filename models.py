@@ -329,6 +329,27 @@ class SupportTicket(db.Model):
         return f"<SupportTicket {self.ticket_code} ({self.customer_phone}) - {self.status}>"
 
 
+class SupportMessage(db.Model):
+    """Durable two-way WhatsApp support transcript, linked to a ticket when one exists."""
+    __tablename__ = "support_messages"
+
+    id = db.Column(db.Integer, primary_key=True)
+    ticket_id = db.Column(db.Integer, db.ForeignKey("support_tickets.id"), nullable=True, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=True, index=True)
+    customer_phone = db.Column(db.String(30), nullable=False, index=True)
+    direction = db.Column(db.String(12), nullable=False)  # INBOUND or OUTBOUND
+    body = db.Column(db.Text, nullable=False)
+    provider_message_id = db.Column(db.String(200), unique=True, nullable=True, index=True)
+    delivery_status = db.Column(db.String(20), nullable=False, default="RECEIVED")
+    created_at = db.Column(db.DateTime(timezone=True), default=utc_now, nullable=False, index=True)
+
+    ticket = db.relationship("SupportTicket", backref=db.backref("messages", lazy=True, order_by="SupportMessage.created_at"))
+    user = db.relationship("User", backref=db.backref("support_messages", lazy=True))
+
+    def __repr__(self):
+        return f"<SupportMessage {self.direction} {self.customer_phone}>"
+
+
 class VisitorLog(db.Model):
     __tablename__ = 'visitor_logs'
 

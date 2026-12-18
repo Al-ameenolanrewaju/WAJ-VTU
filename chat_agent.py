@@ -180,7 +180,7 @@ def submit_in_chat_support_ticket(db, user, chat_id, text, reference=None, servi
     user.state_data = state
     flag_modified(user, "state_data")
 
-    from models import SupportTicket
+    from models import SupportTicket, SupportMessage
     new_ticket = SupportTicket(
         ticket_code=ticket_id,
         user_id=getattr(user, "id", None),
@@ -193,6 +193,15 @@ def submit_in_chat_support_ticket(db, user, chat_id, text, reference=None, servi
         status="OPEN"
     )
     db.session.add(new_ticket)
+    db.session.flush()
+    db.session.add(SupportMessage(
+        ticket_id=new_ticket.id,
+        user_id=getattr(user, "id", None),
+        customer_phone=getattr(user, "phone", "") or chat_id,
+        direction="INBOUND",
+        body=issue,
+        delivery_status="RECEIVED",
+    ))
     db.session.commit()
 
     # Alert Admin on WhatsApp
@@ -1189,10 +1198,13 @@ def handle_chat_message(app, db, user, text, chat_id, provider_phone):
                 target_phone = parts[1]
                 reply_msg = parts[2]
                 from app import send_whatsapp_message
-                send_whatsapp_message(
+                delivered = send_whatsapp_message(
                     target_phone,
                     f"👨‍💻 *WAJ VTU Support:*\n{reply_msg}\n\n🛡️ *Security Reminder:* WAJ VTU staff will NEVER ask for your Transaction PIN, password, or bank OTP."
                 )
+                if not delivered:
+                    send_whatsapp_message(chat_id, f"❌ WhatsApp could not deliver the reply to {target_phone}. Please check the Meta API response and try again.")
+                    return
                 send_whatsapp_message(chat_id, f"✅ Reply sent to {target_phone}")
                 try:
                     from models import SupportTicket as db_SupportTicket
@@ -1202,6 +1214,12 @@ def handle_chat_message(app, db, user, text, chat_id, provider_phone):
                         db_SupportTicket.status.in_(["OPEN", "IN_PROGRESS"])
                     ).order_by(db_SupportTicket.id.desc()).first()
                     if tkt:
+                        from models import SupportMessage
+                        db.session.add(SupportMessage(
+                            ticket_id=tkt.id, user_id=tkt.user_id,
+                            customer_phone=tkt.customer_phone, direction="OUTBOUND",
+                            body=reply_msg, delivery_status="SENT",
+                        ))
                         now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
                         note = f"[{now_str} Admin WhatsApp]: {reply_msg}"
                         tkt.admin_notes = (tkt.admin_notes + "\n\n" + note) if tkt.admin_notes else note

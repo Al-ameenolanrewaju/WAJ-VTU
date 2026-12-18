@@ -1643,7 +1643,7 @@ def test_admin_support_desk_ticket_management_reply_and_resolve(monkeypatch, cli
     monkeypatch.setattr(
         app_module,
         "send_whatsapp_message",
-        lambda phone, message: sent_messages.append((phone, message)),
+        lambda phone, message: (sent_messages.append((phone, message)), True)[1],
     )
 
     test_uid = uuid.uuid4().hex[:8]
@@ -1732,6 +1732,10 @@ def test_admin_support_desk_ticket_management_reply_and_resolve(monkeypatch, cli
         tkt_updated = SupportTicket.query.filter_by(ticket_code=ticket_code).first()
         assert tkt_updated.status == "IN_PROGRESS"
         assert "We have checked with MTN" in tkt_updated.admin_notes
+        from models import SupportMessage
+        outbound = SupportMessage.query.filter_by(ticket_id=tkt_updated.id, direction="OUTBOUND").one()
+        assert outbound.body == reply_payload["reply_text"]
+        assert outbound.delivery_status == "SENT"
 
     # Step 3: Admin resolves ticket via POST /admin/support/resolve/<ticket_code>
     sent_messages.clear()
