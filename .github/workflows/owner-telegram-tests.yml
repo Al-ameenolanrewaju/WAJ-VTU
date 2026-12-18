@@ -8,6 +8,7 @@ on:
       - "services/telegram_screenshot_pricing.py"
       - "tests/test_owner_telegram_commands.py"
       - "tests/test_telegram_screenshot_pricing.py"
+      - "tests/test_telegram_manual_price_adjustments.py"
       - "app.py"
       - "docs/OWNER_TELEGRAM_SETUP.md"
       - "tests/test_owner_telegram.py"
@@ -22,6 +23,7 @@ on:
       - "feat/owner-telegram-stats-commands"
       - "feat/telegram-screenshot-price-updates"
       - "feat/telegram-provider-failure-diagnostics"
+      - "feat/telegram-manual-price-adjustments"
 
 jobs:
   owner-telegram-tests:
@@ -44,4 +46,4 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
       - name: Run owner Telegram tests
-        run: python -m pytest tests/test_owner_telegram.py tests/test_owner_telegram_commands.py tests/test_telegram_screenshot_pricing.py -q
+        run: python -m pytest tests/test_owner_telegram.py tests/test_owner_telegram_commands.py tests/test_telegram_screenshot_pricing.py tests/test_telegram_manual_price_adjustments.py -q

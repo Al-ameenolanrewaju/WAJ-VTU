@@ -242,6 +242,12 @@ def telegram_webhook():
             elif action == "price_update:cancel":
                 from services.telegram_screenshot_pricing import cancel_pending_price_update
                 reply = cancel_pending_price_update()
+            elif action == "manual_price_adjustment:approve":
+                from services.telegram_manual_price_adjustments import apply_pending_manual_adjustment
+                reply = apply_pending_manual_adjustment()
+            elif action == "manual_price_adjustment:cancel":
+                from services.telegram_manual_price_adjustments import cancel_pending_manual_adjustment
+                reply = cancel_pending_manual_adjustment()
             else:
                 reply = "Unknown action."
             if callback_id:
@@ -279,6 +285,18 @@ def telegram_webhook():
     text = message.get("text", "")
     if text:
         try:
+            from services.telegram_manual_price_adjustments import (
+                process_manual_price_adjustment,
+                manual_adjustment_keyboard,
+            )
+            adjustment_reply, has_adjustment_preview, handled = process_manual_price_adjustment(text)
+            if handled:
+                _send_reply(
+                    chat_id,
+                    adjustment_reply,
+                    reply_markup=manual_adjustment_keyboard() if has_adjustment_preview else None,
+                )
+                return jsonify({"ok": True}), 200
             reply = handle_owner_command(text, db.session)
             _send_reply(chat_id, reply)
         except Exception:

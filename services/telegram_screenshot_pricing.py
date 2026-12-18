@@ -236,7 +236,10 @@ def _build_preview(rows):
 
 
 def process_price_screenshot(file_id, mime_type="image/jpeg"):
-    if _get_setting() is not None:
+    manual_pending = MarketingSetting.query.filter_by(
+        key="TELEGRAM_PENDING_MANUAL_PRICE_ADJUSTMENT"
+    ).first()
+    if _get_setting() is not None or manual_pending is not None:
         return (
             "⚠️ There is already a price update awaiting approval. Approve or cancel it before sending another screenshot. "
             "This prevents one screenshot from silently replacing another.",
