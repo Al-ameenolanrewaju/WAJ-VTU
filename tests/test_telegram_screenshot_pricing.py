@@ -130,3 +130,22 @@ def test_cancel_pending_update_does_not_change_prices(pricing_app):
         assert plan.custom_cost == Decimal("250.00")
         assert MarketingSetting.query.filter_by(key=pricing.PENDING_KEY).first() is None
         assert "cancelled" in reply.lower()
+
+
+
+def test_duplicate_screenshot_rows_are_skipped(pricing_app, monkeypatch):
+    monkeypatch.setattr(
+        "provider.fetch_data_variations",
+        lambda network: [{
+            "name": "MTN 1GB",
+            "variation_code": "mtn-1gb",
+            "variation_amount": "250",
+        }] if network == "MTN" else [],
+    )
+    with pricing_app.app_context():
+        preview, skipped = pricing._build_preview([
+            {"network": "MTN", "plan_name": "MTN 1GB", "price": "275"},
+            {"network": "MTN", "plan_name": "MTN 1GB", "price": "280"},
+        ])
+        assert preview == []
+        assert any("duplicate plan row" in item for item in skipped)
