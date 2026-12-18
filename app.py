@@ -4497,7 +4497,20 @@ def admin_support_resolve(ticket_code):
         f"Your automated WhatsApp assistant is now fully active! If you need any further assistance, simply send us a message here.\n\n"
         f"Thank you for choosing WAJ VTU!"
     )
-    send_whatsapp_message(ticket.customer_phone, wa_message)
+    delivered = send_whatsapp_message(ticket.customer_phone, wa_message)
+    if not delivered:
+        db.session.rollback()
+        record_admin_audit(session.get("username", "Admin"), "support_resolve", False, f"WhatsApp resolution notice failed for {ticket.ticket_code}")
+        return redirect(url_for("admin_support", msg="WhatsApp could not deliver the resolution notice. The ticket remains open; try again after checking Meta."))
+
+    db.session.add(SupportMessage(
+        ticket_id=ticket.id,
+        user_id=ticket.user_id,
+        customer_phone=ticket.customer_phone,
+        direction="OUTBOUND",
+        body=wa_message,
+        delivery_status="SENT",
+    ))
 
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     admin_name = session.get("username", "Admin")
