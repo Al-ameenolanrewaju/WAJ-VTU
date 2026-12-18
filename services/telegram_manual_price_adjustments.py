@@ -15,14 +15,14 @@ NETWORKS = ("MTN", "AIRTEL", "GLO", "9MOBILE")
 #   add ₦5 to MTN 2GB monthly
 #   reduce MTN 500MB weekly by 5
 _ADJUST_RE = re.compile(
-    r"^\\s*(?P<verb>increase|raise|add|reduce|decrease|subtract)\\s+"
-    r"(?:(?P<network>MTN|AIRTEL|GLO|9MOBILE)\\s+"
-    r"(?P<size>\\d+(?:\\.\\d+)?\\s*(?:GB|MB))\\s+"
-    r"(?P<period>weekly|monthly)\\s+by\\s+₦?\\s*(?P<amount>\\d+(?:\\.\\d{1,2})?)"
-    r"|₦?\\s*(?P<amount_first>\\d+(?:\\.\\d{1,2})?)\\s+to\\s+"
-    r"(?P<network_first>MTN|AIRTEL|GLO|9MOBILE)\\s+"
-    r"(?P<size_first>\\d+(?:\\.\\d+)?\\s*(?:GB|MB))\\s+"
-    r"(?P<period_first>weekly|monthly))\\s*$",
+    r"^\s*(?P<verb>increase|raise|add|reduce|decrease|subtract)\s+"
+    r"(?:(?P<network>MTN|AIRTEL|GLO|9MOBILE)\s+"
+    r"(?P<size>\d+(?:\.\d+)?\s*(?:GB|MB))\s+"
+    r"(?P<period>weekly|monthly)\s+by\s+₦?\s*(?P<amount>\d+(?:\.\d{1,2})?)"
+    r"|₦?\s*(?P<amount_first>\d+(?:\.\d{1,2})?)\s+to\s+"
+    r"(?P<network_first>MTN|AIRTEL|GLO|9MOBILE)\s+"
+    r"(?P<size_first>\d+(?:\.\d+)?\s*(?:GB|MB))\s+"
+    r"(?P<period_first>weekly|monthly))\s*$",
     re.IGNORECASE,
 )
 
@@ -32,7 +32,7 @@ def _pending():
 
 
 def _size_key(value):
-    return re.sub(r"\\s+", "", str(value or "").upper())
+    return re.sub(r"\s+", "", str(value or "").upper())
 
 
 def _make_plan_preview(network, size, period, delta, verb):
@@ -47,7 +47,7 @@ def _make_plan_preview(network, size, period, delta, verb):
         normalized = _size_key(name)
         if wanted_size not in normalized:
             continue
-        days = re.search(r"\\((\\d+)\\s*days?\\)", name, re.IGNORECASE)
+        days = re.search(r"\((\d+)\s*days?\)", name, re.IGNORECASE)
         if not days or days.group(1) != wanted_days:
             continue
         code = str(plan.get("variation_code") or "").strip()
