@@ -12,7 +12,7 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 
-from models import db, MarketingSetting, PlanPriceOverride
+from models import db, MarketingSetting, PlanPriceOverride, AdminAuditLog
 
 logger = logging.getLogger("waj.owner_telegram.pricing")
 PENDING_KEY = "TELEGRAM_PENDING_SCREENSHOT_PRICE_UPDATE"
