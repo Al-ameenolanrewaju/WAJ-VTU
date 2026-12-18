@@ -78,11 +78,17 @@ def _extract_rows(image_bytes, mime_type="image/jpeg"):
     model = os.getenv("GROQ_VISION_MODEL", "meta-llama/llama-4-scout-17b-16e-instruct").strip()
     encoded = base64.b64encode(image_bytes).decode("ascii")
     prompt = (
-        "Read this VTU/data-plan price-list screenshot. Return ONLY valid JSON in this schema: "
-        '{"rows":[{"network":"MTN|AIRTEL|GLO|9MOBILE","plan_name":"exact plan label",'
-        '"data_size":"as shown or empty","validity":"as shown or empty","price":"numeric naira amount"}]}. '
-        "Do not guess unreadable values. Omit rows with unclear prices. Do not include selling prices "
-        "unless they are explicitly shown as the listed price. Preserve plan labels faithfully."
+        "Read the actual provider price-list in this screenshot. Return ONLY valid JSON in this schema: "
+        '{"rows":[{"network":"MTN|AIRTEL|GLO|9MOBILE","plan_name":"plan label",'
+        '"plan_id":"numeric provider plan ID if shown, otherwise empty",'
+        '"data_size":"as shown or empty","validity":"as shown or empty",'
+        '"price":"numeric naira amount"}]}. '
+        "Extract only rows belonging to the main structured price list, not unrelated chat messages, "
+        "old quoted messages, comments, or repeated announcements. A red X/cross means the plan is "
+        "unavailable: OMIT that row entirely. A green check means available. Ignore unavailable rows. "
+        "Do not guess unreadable values. Omit rows with unclear prices or unclear network. "
+        "The number inside the ID marker is the provider plan ID, not part of the price. "
+        "Preserve plan IDs exactly. Prices are provider cost prices as listed."
     )
     response = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -155,13 +161,22 @@ def _build_preview(rows):
             unmatched.append(f"{network}: {label} (live provider plan list unavailable)")
             continue
 
-        exact = [
-            item for item in current_plans
-            if _normalise(item.get("name")) == _normalise(label)
-            and str(item.get("variation_code") or "").strip()
-        ]
+        screenshot_plan_id = str(raw.get("plan_id") or "").strip()
+        if screenshot_plan_id:
+            exact = [
+                item for item in current_plans
+                if str(item.get("plan_id") or "").strip() == screenshot_plan_id
+                or str(item.get("variation_code") or "").strip().endswith(f":{screenshot_plan_id}")
+            ]
+        else:
+            exact = [
+                item for item in current_plans
+                if _normalise(item.get("name")) == _normalise(label)
+                and str(item.get("variation_code") or "").strip()
+            ]
         if len(exact) != 1:
-            unmatched.append(f"{network}: {label} (no unique exact live plan match)")
+            identifier = f" ID {screenshot_plan_id}" if screenshot_plan_id else ""
+            unmatched.append(f"{network}: {label}{identifier} (no unique exact live plan match)")
             continue
 
         plan = exact[0]
