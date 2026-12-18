@@ -1,7 +1,7 @@
 """Screenshot-driven owner price updates for the WAJ VTU Telegram bot.
 
-Images are interpreted by Groq vision, matched conservatively against existing
-PlanPriceOverride rows, previewed to the owner, and only applied after approval.
+Images are interpreted by Groq vision, matched conservatively against the live provider
+plan catalogue, previewed to the owner, and only applied after approval.
 """
 import base64
 import json
@@ -186,3 +186,107 @@ def _build_preview(rows):
         })
     return preview, unmatched
 
+
+
+
+def process_price_screenshot(file_id, mime_type="image/jpeg"):
+    if _get_setting() is not None:
+        return (
+            "⚠️ There is already a price update awaiting approval. Approve or cancel it before sending another screenshot. "
+            "This prevents one screenshot from silently replacing another.",
+            False,
+        )
+    image_bytes = _telegram_image_bytes(file_id)
+    rows = _extract_rows(image_bytes, mime_type=mime_type)
+    preview, unmatched = _build_preview(rows)
+    if not preview:
+        details = "\n".join(f"• {item}" for item in unmatched[:8])
+        return (
+            "⚠️ I read the screenshot, but none of its prices matched a unique live plan. "
+            "No prices were changed.\n" + details
+        ), False
+    _save_pending({"items": preview, "unmatched": unmatched})
+    lines = ["🧾 PRICE UPDATE PREVIEW", "", "No database changes have been made yet."]
+    for item in preview[:25]:
+        old = f"₦{Decimal(item['old_cost']):,.2f}" if item["old_cost"] is not None else "Not set"
+        new = f"₦{Decimal(item['new_cost']):,.2f}"
+        label = item["plan_name"] or item["plan_code"]
+        lines.append(f"\n{item['network']} — {label}\nOld cost: {old}\nNew cost: {new}")
+    if len(preview) > 25:
+        lines.append(f"\n…and {len(preview) - 25} more matched plans.")
+    if unmatched:
+        lines.append("\n⚠️ Skipped (not changed):")
+        lines.extend(f"• {item}" for item in unmatched[:8])
+    lines.append("\nApprove the update below, or cancel it.")
+    return "\n".join(lines), True
+
+
+def pending_price_keyboard():
+    return {
+        "inline_keyboard": [[
+            {"text": "✅ Approve price updates", "callback_data": "price_update:approve"},
+            {"text": "❌ Cancel", "callback_data": "price_update:cancel"},
+        ]]
+    }
+
+
+def apply_pending_price_update():
+    row = _get_setting()
+    if row is None:
+        return "There is no pending price update to approve."
+    try:
+        payload = json.loads(row.value or "{}")
+        items = payload.get("items") or []
+        if not items:
+            db.session.delete(row)
+            db.session.commit()
+            return "The pending price update was empty. Nothing was changed."
+        updated = 0
+        for entry in items:
+            plan = PlanPriceOverride.query.filter_by(
+                service_type=entry["service_type"],
+                plan_code=entry["plan_code"],
+            ).with_for_update().first()
+            if plan is None:
+                plan = PlanPriceOverride(
+                    service_type=entry["service_type"],
+                    plan_code=entry["plan_code"],
+                    plan_name=entry["plan_name"],
+                    custom_cost=None,
+                    custom_price=None,
+                    is_active=True,
+                )
+                db.session.add(plan)
+            price = Decimal(entry["new_cost"])
+            if not price.is_finite() or price <= 0 or price > Decimal("1000000"):
+                raise ValueError("A proposed price is invalid.")
+            plan.plan_name = entry["plan_name"]
+            plan.custom_cost = price
+            plan.custom_price = None
+            updated += 1
+        db.session.add(AdminAuditLog(
+            username="telegram_owner",
+            action="telegram_screenshot_price_update",
+            success=True,
+            reason=f"Approved {updated} plan cost price update(s) from Telegram screenshot",
+        ))
+        db.session.delete(row)
+        db.session.commit()
+        try:
+            from services.deal_service import sync_daily_deal_price
+            sync_daily_deal_price()
+        except Exception:
+            logger.exception("Daily deal price sync failed after Telegram price update")
+        return (
+            f"✅ Successfully updated {updated} plan cost price(s). "
+            "Existing markup rules still determine customer selling prices."
+        )
+    except Exception:
+        db.session.rollback()
+        logger.exception("Telegram screenshot price update failed")
+        raise
+
+
+def cancel_pending_price_update():
+    _clear_pending()
+    return "❌ Pending screenshot price update cancelled. No prices were changed."
