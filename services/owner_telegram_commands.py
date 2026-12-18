@@ -256,13 +256,18 @@ def telegram_webhook():
         return jsonify({"ok": True}), 200
 
     photos = message.get("photo") or []
-    if photos:
+    document = message.get("document") or {}
+    is_image_document = str(document.get("mime_type") or "").lower().startswith("image/")
+    if photos or is_image_document:
         try:
             from services.telegram_screenshot_pricing import process_price_screenshot, pending_price_keyboard
-            photo = photos[-1]
+            if photos:
+                image_file_id, mime_type = photos[-1].get("file_id"), "image/jpeg"
+            else:
+                image_file_id, mime_type = document.get("file_id"), document.get("mime_type")
             reply, has_preview = process_price_screenshot(
-                photo.get("file_id"),
-                mime_type="image/jpeg",
+                image_file_id,
+                mime_type=mime_type,
             )
             _send_reply(chat_id, reply, reply_markup=pending_price_keyboard() if has_preview else None)
         except Exception as exc:
