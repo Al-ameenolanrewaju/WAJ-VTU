@@ -1198,10 +1198,13 @@ def handle_chat_message(app, db, user, text, chat_id, provider_phone):
                 target_phone = parts[1]
                 reply_msg = parts[2]
                 from app import send_whatsapp_message
-                send_whatsapp_message(
+                delivered = send_whatsapp_message(
                     target_phone,
                     f"👨‍💻 *WAJ VTU Support:*\n{reply_msg}\n\n🛡️ *Security Reminder:* WAJ VTU staff will NEVER ask for your Transaction PIN, password, or bank OTP."
                 )
+                if not delivered:
+                    send_whatsapp_message(chat_id, f"❌ WhatsApp could not deliver the reply to {target_phone}. Please check the Meta API response and try again.")
+                    return
                 send_whatsapp_message(chat_id, f"✅ Reply sent to {target_phone}")
                 try:
                     from models import SupportTicket as db_SupportTicket
