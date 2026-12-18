@@ -101,7 +101,10 @@ def process_manual_price_adjustment(text):
     match = _ADJUST_RE.match(str(text or ""))
     if not match:
         return None, False, False
-    if _pending() is not None:
+    screenshot_pending = MarketingSetting.query.filter_by(
+        key="TELEGRAM_PENDING_SCREENSHOT_PRICE_UPDATE"
+    ).first()
+    if _pending() is not None or screenshot_pending is not None:
         return (
             "⚠️ A price update is already awaiting approval. Approve or cancel it before preparing another one.",
             False,
