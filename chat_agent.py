@@ -180,7 +180,7 @@ def submit_in_chat_support_ticket(db, user, chat_id, text, reference=None, servi
     user.state_data = state
     flag_modified(user, "state_data")
 
-    from models import SupportTicket
+    from models import SupportTicket, SupportMessage
     new_ticket = SupportTicket(
         ticket_code=ticket_id,
         user_id=getattr(user, "id", None),
@@ -193,6 +193,15 @@ def submit_in_chat_support_ticket(db, user, chat_id, text, reference=None, servi
         status="OPEN"
     )
     db.session.add(new_ticket)
+    db.session.flush()
+    db.session.add(SupportMessage(
+        ticket_id=new_ticket.id,
+        user_id=getattr(user, "id", None),
+        customer_phone=getattr(user, "phone", "") or chat_id,
+        direction="INBOUND",
+        body=issue,
+        delivery_status="RECEIVED",
+    ))
     db.session.commit()
 
     # Alert Admin on WhatsApp
