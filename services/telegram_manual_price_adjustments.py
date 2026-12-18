@@ -32,7 +32,13 @@ def _pending():
 
 
 def _size_key(value):
-    return re.sub(r"\s+", "", str(value or "").upper())
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(GB|MB)", str(value or ""), re.IGNORECASE)
+    if not match:
+        return ""
+    amount = Decimal(match.group(1))
+    if match.group(2).upper() == "GB":
+        amount *= Decimal("1000")
+    return str(amount.normalize())
 
 
 def _make_plan_preview(network, size, period, delta, verb):
