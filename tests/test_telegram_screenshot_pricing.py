@@ -175,3 +175,49 @@ def test_screenshot_plan_id_matches_swiftbills_variation_code(pricing_app, monke
         assert preview[0]["plan_code"] == "swiftbills:1:250"
         assert preview[0]["new_cost"] == "195.00"
         assert skipped == []
+
+
+def test_supplier_screenshot_eight_available_mtn_plans_match_by_id(pricing_app, monkeypatch):
+    supplier_rows = [
+        ("500MB", "250", "195"),
+        ("1GB", "124", "390"),
+        ("2GB", "266", "740"),
+        ("3GB", "269", "1120"),
+        ("1GB", "251", "500"),
+        ("2GB", "125", "820"),
+        ("3GB", "126", "1200"),
+        ("5GB", "127", "1800"),
+    ]
+    live = [
+        {
+            "name": f"MTN {size} DATA SHARE ({'7' if i < 4 else '30'} days)",
+            "variation_code": f"swiftbills:1:{plan_id}",
+            "variation_amount": "999",
+            "plan_id": plan_id,
+        }
+        for i, (size, plan_id, _price) in enumerate(supplier_rows)
+    ]
+    monkeypatch.setattr(
+        "provider.fetch_data_variations",
+        lambda network: live if network == "MTN" else [],
+    )
+    with pricing_app.app_context():
+        preview, skipped = pricing._build_preview([
+            {
+                "network": "MTN",
+                "plan_name": f"MTN {size}",
+                "plan_id": plan_id,
+                "data_size": size,
+                "validity": "Weekly" if i < 4 else "Monthly",
+                "price": price,
+            }
+            for i, (size, plan_id, price) in enumerate(supplier_rows)
+        ])
+        assert len(preview) == 8
+        assert {item["plan_code"] for item in preview} == {
+            f"swiftbills:1:{plan_id}" for _, plan_id, _ in supplier_rows
+        }
+        assert {item["new_cost"] for item in preview} == {
+            f"{int(price)}.00" for _, _, price in supplier_rows
+        }
+        assert skipped == []
