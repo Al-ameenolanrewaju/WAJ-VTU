@@ -273,8 +273,7 @@ def telegram_webhook():
         except Exception as exc:
             db.session.rollback()
             current_app.logger.exception("Owner Telegram screenshot price extraction failed")
-            safe_reason = str(exc)[:220]
-            _send_reply(chat_id, f"⚠️ I couldn't process that screenshot. No prices were changed.\nReason: {safe_reason}")
+            _send_reply(chat_id, "⚠️ I couldn't process that screenshot. No prices were changed. Check the server logs for details.")
         return jsonify({"ok": True}), 200
 
     text = message.get("text", "")
