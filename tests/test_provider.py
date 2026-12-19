@@ -349,3 +349,38 @@ def test_fetch_swiftbills_data_variations_accepts_carrier_prefixed_catalogue_lab
     assert len(plans) == 1
     assert plans[0]["plan_id"] == "250"
     assert plans[0]["variation_code"] == "swiftbills:1:250"
+
+
+def test_fetch_data_variations_preserves_distinct_swiftbills_plan_ids_with_same_details(monkeypatch):
+    import provider
+
+    monkeypatch.setattr(provider, "MOCK_MODE", False)
+    monkeypatch.setattr(
+        provider,
+        "_fetch_swiftbills_data_variations",
+        lambda network: [
+            {
+                "name": "MTN 1GB SME (30 days)",
+                "variation_code": "swiftbills:1:101",
+                "variation_amount": 250,
+                "plan_id": "101",
+                "comparison_key": ("1gb", "sme", "30days"),
+            },
+            {
+                "name": "MTN 1GB SME (30 days)",
+                "variation_code": "swiftbills:1:102",
+                "variation_amount": 270,
+                "plan_id": "102",
+                "comparison_key": ("1gb", "sme", "30days"),
+            },
+        ],
+    )
+
+    plans = provider.fetch_data_variations("MTN")
+
+    assert len(plans) == 2
+    assert {plan["plan_id"] for plan in plans} == {"101", "102"}
+    assert {plan["variation_code"] for plan in plans} == {
+        "swiftbills:1:101",
+        "swiftbills:1:102",
+    }
