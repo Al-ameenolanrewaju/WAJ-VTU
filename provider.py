@@ -505,19 +505,10 @@ def fetch_data_variations(network: str):
     if not provider_plans:
         return []
 
-    lowest_by_key = {}
-    unmatched = []
-    for plan in provider_plans:
-        key = plan.pop("comparison_key", _data_plan_key(plan.get("name", "")))
-        if not key[0]:
-            unmatched.append(plan)
-            continue
-        current = lowest_by_key.get(key)
-        if current is None or float(plan.get("variation_amount", 0)) < float(current.get("variation_amount", 0)):
-            lowest_by_key[key] = plan
-
-    combined = list(lowest_by_key.values()) + unmatched
-    return sorted(combined, key=_data_plan_sort_key)
+    # Preserve every valid SwiftBills plan and its original plan_id. Similar
+    # size/type/duration labels can still represent distinct purchasable plans.
+    # Deduplicating here silently removes valid provider catalogue entries.
+    return sorted(provider_plans, key=_data_plan_sort_key)
 
 
 def process_data_purchase(
