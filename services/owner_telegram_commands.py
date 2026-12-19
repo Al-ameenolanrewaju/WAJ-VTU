@@ -9,7 +9,7 @@ import requests
 from flask import Blueprint, current_app, request, jsonify
 from sqlalchemy import func
 
-from models import db, User, Transaction, SupportTicket, AdminAuditLog
+from models import (db, User, Transaction, SupportTicket, AdminAuditLog,\n                    ServiceMarkup, MarketingCampaign, Referral, ReferralReward)
 
 logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
@@ -23,7 +23,7 @@ OWNER_REPLY_KEYBOARD = {
         [{"text": "👥 Total Users"}, {"text": "🧾 Transactions"}],
         [{"text": "💰 Wallet Overview"}, {"text": "🔎 Find Customer"}],
         [{"text": "🔍 Find Transaction"}, {"text": "🛠 Gateway Status"}],
-        [{"text": "🩺 System Health"}, {"text": "❓ Help & Commands"}],
+        [{"text": "🩺 System Health"}, {"text": "🎫 Support Tickets"}],\n        [{"text": "📋 Admin Audit"}, {"text": "🚨 Failed Transactions"}],\n        [{"text": "⏳ Pending Transactions"}, {"text": "🧩 Service Overview"}],\n        [{"text": "📣 Marketing Overview"}, {"text": "🤝 Referral Overview"}],\n        [{"text": "❓ Help & Commands"}],
     ],
     "resize_keyboard": True,
     "one_time_keyboard": False,
@@ -198,6 +198,75 @@ def _audit_report(session):
         return 'ADMIN AUDIT — No audit events found.'
     return 'RECENT ADMIN AUDIT — READ ONLY\n' + '\n'.join(f'{x.username} · {x.action} · {"SUCCESS" if x.success else "FAILED"} · {x.created_at.strftime("%d %b %H:%M UTC") if x.created_at else "Unknown"}' for x in rows)
 
+
+
+def _transaction_status_report(session, status):
+    """Show recent transactions in one status without exposing provider payloads."""
+    rows = (session.query(Transaction)
+            .filter(func.upper(Transaction.status) == status)
+            .order_by(Transaction.created_at.desc()).limit(8).all())
+    count = session.query(func.count(Transaction.id)).filter(
+        func.upper(Transaction.status) == status
+    ).scalar() or 0
+    if not rows:
+        return f"{status} TRANSACTIONS — No matching transactions found."
+    lines = [f"{status} TRANSACTIONS — {count:,} total (latest 8)"]
+    for tx in rows:
+        lines.append(
+            f"\\n{tx.reference} · {tx.type} · ₦{float(tx.amount or 0):,.2f}"
+            f" · {tx.created_at.strftime('%d %b %H:%M') if tx.created_at else 'Unknown date'}"
+        )
+    lines.append("\\nRead-only report. No transaction status or wallet was changed.")
+    return "".join(lines)
+
+
+def _service_overview(session):
+    rows = (session.query(func.upper(Transaction.type), func.count(Transaction.id),
+                          func.coalesce(func.sum(Transaction.amount), 0))
+            .filter(func.upper(Transaction.status) == "SUCCESS")
+            .group_by(func.upper(Transaction.type)).order_by(func.upper(Transaction.type)).all())
+    if not rows:
+        return "SERVICE OVERVIEW — No successful transactions found."
+    lines = ["SERVICE OVERVIEW — SUCCESSFUL TRANSACTIONS"]
+    for service, count, volume in rows:
+        lines.append(f"{service}: {int(count):,} transactions · ₦{float(volume):,.2f}")
+    lines.append("\\nFigures are transaction volume, not profit.")
+    return "\\n".join(lines)
+
+
+def _marketing_overview(session):
+    rows = (session.query(MarketingCampaign)
+            .order_by(MarketingCampaign.created_at.desc()).limit(5).all())
+    total = session.query(func.count(MarketingCampaign.id)).scalar() or 0
+    status_rows = (session.query(func.upper(MarketingCampaign.status), func.count(MarketingCampaign.id))
+                   .group_by(func.upper(MarketingCampaign.status)).all())
+    lines = [f"MARKETING OVERVIEW — {total:,} campaigns"]
+    lines.extend(f"{status}: {int(count):,}" for status, count in status_rows)
+    if rows:
+        lines.append("\\nLATEST CAMPAIGNS")
+        lines.extend(
+            f"{campaign.title[:60]} · {campaign.status} · sent {campaign.sent_count:,}/{campaign.total_recipients:,}"
+            for campaign in rows
+        )
+    else:
+        lines.append("No campaigns found.")
+    return "\\n".join(lines)
+
+
+def _referral_overview(session):
+    total = session.query(func.count(Referral.id)).scalar() or 0
+    statuses = (session.query(func.upper(Referral.status), func.count(Referral.id))
+                .group_by(func.upper(Referral.status)).all())
+    rewards = session.query(func.count(ReferralReward.id),
+                            func.coalesce(func.sum(ReferralReward.amount), 0)).first()
+    lines = [f"REFERRAL OVERVIEW — {total:,} referrals"]
+    lines.extend(f"{status}: {int(count):,}" for status, count in statuses)
+    lines.append(
+        f"Recorded rewards: {int(rewards[0] or 0):,} · "
+        f"₦{float(rewards[1] or 0):,.2f}"
+    )
+    lines.append("Read-only report. No referral rewards or wallet balances were changed.")
+    return "\\n".join(lines)
 
 
 def _gateway_report():
