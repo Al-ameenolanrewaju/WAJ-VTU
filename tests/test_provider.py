@@ -405,6 +405,8 @@ def test_swiftbills_data_plans_refreshes_expired_cache_synchronously(monkeypatch
 
     class Response:
         ok = True
+        def raise_for_status(self):
+            return None
         def json(self):
             return [{"network": "MTN", "plan_id": 100, "price": 100}]
 
