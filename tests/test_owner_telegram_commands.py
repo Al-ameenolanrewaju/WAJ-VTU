@@ -302,3 +302,37 @@ def test_audit_report_is_read_only(stats_session):
     assert "RECENT ADMIN AUDIT — READ ONLY" in report
     assert "provider_settings_viewed" in report
     assert "SUCCESS" in report
+
+
+
+def test_gateway_report_shows_active_provider_and_secret_presence(monkeypatch):
+    monkeypatch.setenv("PAYSTACK_SECRET_KEY", "test-secret")
+    monkeypatch.delenv("FLW_SECRET_KEY", raising=False)
+    monkeypatch.setattr("wallet_service.get_active_payment_provider", lambda: "paystack")
+    report = commands.handle_owner_command("/gateway", None)
+    assert "Active for new deposits: Paystack" in report
+    assert "Paystack credentials: Configured" in report
+    assert "Flutterwave credentials: Missing" in report
+    assert "test-secret" not in report
+    assert "not live gateway API availability" in report
+
+
+def test_system_health_report_checks_database_and_integration_configuration(stats_session, monkeypatch):
+    monkeypatch.setenv("META_API_TOKEN", "meta-test")
+    monkeypatch.setenv("META_PHONE_NUMBER_ID", "phone-test")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "telegram-test")
+    monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    monkeypatch.setenv("FLW_SECRET_KEY", "flw-test")
+    report = commands.handle_owner_command("/health", stats_session)
+    assert "Database read: OK" in report
+    assert "WhatsApp Cloud API: Configured" in report
+    assert "Telegram bot: Configured" in report
+    assert "Paystack: Missing configuration" in report
+    assert "Flutterwave: Configured" in report
+    assert "not a live provider uptime test" in report
+
+
+def test_gateway_and_health_buttons_are_persistent_menu_options():
+    assert commands.MENU_COMMANDS["🛠 gateway status"] == "/gateway"
+    assert commands.MENU_COMMANDS["🩺 system health"] == "/health"
+    assert "PAYMENT GATEWAY STATUS" in commands.handle_owner_command("🛠 Gateway Status", None)
