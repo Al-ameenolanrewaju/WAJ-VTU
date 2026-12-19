@@ -9,7 +9,7 @@ import requests
 from flask import Blueprint, current_app, request, jsonify
 from sqlalchemy import func
 
-from models import db, User, Transaction
+from models import db, User, Transaction, SupportTicket, AdminAuditLog
 
 logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
@@ -21,7 +21,9 @@ OWNER_REPLY_KEYBOARD = {
         [{"text": "📊 Today's Stats"}, {"text": "📅 Weekly Stats"}],
         [{"text": "🗓 Monthly Stats"}, {"text": "📈 All-Time Stats"}],
         [{"text": "👥 Total Users"}, {"text": "🧾 Transactions"}],
-        [{"text": "💰 Wallet Overview"}, {"text": "❓ Help & Commands"}],
+        [{"text": "💰 Wallet Overview"}, {"text": "🔎 Find Customer"}],
+        [{"text": "🔍 Find Transaction"}, {"text": "🛠 Gateway Status"}],
+        [{"text": "🩺 System Health"}, {"text": "❓ Help & Commands"}],
     ],
     "resize_keyboard": True,
     "one_time_keyboard": False,
@@ -44,6 +46,10 @@ MENU_COMMANDS = {
     "transactions": "/transactions",
     "💰 wallet overview": "/wallet",
     "wallet overview": "/wallet",
+    "🛠 gateway status": "/gateway",
+    "gateway status": "/gateway",
+    "🩺 system health": "/health",
+    "system health": "/health",
     "❓ help & commands": "/help",
     "help & commands": "/help",
 }
@@ -135,6 +141,104 @@ def build_wallet_message(session):
     )
 
 
+def _search_customer(session, query):
+    """Read-only exact customer lookup."""
+    from sqlalchemy import or_
+    value = (query or "").strip()
+    if not value:
+        return "Send /customer followed by phone, WhatsApp ID, email or customer ID."
+    filters = [User.phone == value, User.whatsapp_id == value, User.email == value.lower()]
+    if value.isdigit():
+        filters.append(User.id == int(value))
+    rows = session.query(User).filter(or_(*filters)).limit(6).all()
+    if not rows:
+        return "No matching customer found."
+    lines = ["CUSTOMER LOOKUP — READ ONLY"]
+    for user in rows:
+        lines.append(f"\nID: {user.id}\nName: {user.name or 'User'}\nPhone: {user.phone}\nEmail: {user.email or 'Not provided'}\nWallet: ₦{float(user.wallet_balance or 0):,.2f}")
+    lines.append("\nWallet information is view-only.")
+    return "".join(lines)
+
+
+def _search_transaction(session, query):
+    """Read-only exact transaction lookup."""
+    from sqlalchemy import or_
+    value = (query or "").strip()
+    if not value:
+        return "Send /transaction followed by exact reference or numeric ID."
+    filters = [Transaction.reference == value, Transaction.provider_reference == value]
+    if value.isdigit():
+        filters.append(Transaction.id == int(value))
+    rows = session.query(Transaction).filter(or_(*filters)).limit(6).all()
+    if not rows:
+        return "No matching transaction found."
+    lines = ["TRANSACTION LOOKUP — READ ONLY"]
+    for tx in rows:
+        lines.append(f"\nID: {tx.id}\nReference: {tx.reference}\nType: {tx.type}\nAmount: ₦{float(tx.amount or 0):,.2f}\nStatus: {tx.status}\nCustomer ID: {tx.user_id}\nProvider: {tx.provider_name or 'N/A'}")
+    return "".join(lines)
+
+
+def _support_report(session, code=None):
+    if code:
+        ticket = session.query(SupportTicket).filter(SupportTicket.ticket_code == code.strip()).first()
+        if ticket is None:
+            return 'No support ticket found for that exact ticket code.'
+        return (f'SUPPORT TICKET — READ ONLY\nTicket: {ticket.ticket_code}\nStatus: {ticket.status}\nCustomer: {ticket.customer_phone}\nReference: {ticket.reference or "N/A"}\nService: {ticket.service_type}\nCategory: {ticket.category or "N/A"}\nDescription: {ticket.description[:700]}')
+    rows = session.query(SupportTicket).order_by(SupportTicket.created_at.desc()).limit(8).all()
+    counts = {s: session.query(func.count(SupportTicket.id)).filter(func.upper(SupportTicket.status) == s).scalar() or 0 for s in ('OPEN', 'IN_PROGRESS', 'RESOLVED')}
+    lines = [f'SUPPORT QUEUE — READ ONLY\nOpen: {counts["OPEN"]} | In progress: {counts["IN_PROGRESS"]} | Resolved: {counts["RESOLVED"]}']
+    lines.extend([f'{t.ticket_code} · {t.status} · {t.customer_phone}' for t in rows])
+    lines.append('Use /ticket <ticket_code> to inspect one ticket.')
+    return '\n'.join(lines)
+
+
+def _audit_report(session):
+    rows = session.query(AdminAuditLog).order_by(AdminAuditLog.created_at.desc()).limit(8).all()
+    if not rows:
+        return 'ADMIN AUDIT — No audit events found.'
+    return 'RECENT ADMIN AUDIT — READ ONLY\n' + '\n'.join(f'{x.username} · {x.action} · {"SUCCESS" if x.success else "FAILED"} · {x.created_at.strftime("%d %b %H:%M UTC") if x.created_at else "Unknown"}' for x in rows)
+
+
+
+def _gateway_report():
+    """Report configured payment gateway readiness without exposing credentials."""
+    from wallet_service import get_active_payment_provider
+    active = get_active_payment_provider()
+    paystack = bool(os.getenv("PAYSTACK_SECRET_KEY", "").strip())
+    flutterwave = bool(os.getenv("FLW_SECRET_KEY", "").strip())
+    lines = [
+        "PAYMENT GATEWAY STATUS — READ ONLY",
+        f"Active for new deposits: {active.title()}",
+        f"Paystack credentials: {'Configured' if paystack else 'Missing'}",
+        f"Flutterwave credentials: {'Configured' if flutterwave else 'Missing'}",
+        "",
+        "Both gateway integrations remain available; existing transactions retain their original provider.",
+        "This report checks configuration only, not live gateway API availability.",
+    ]
+    return "\n".join(lines)
+
+
+def _system_health_report(session):
+    """Check local application configuration and database query availability only."""
+    checks = []
+    try:
+        session.query(func.count(User.id)).scalar()
+        checks.append(("Database read", "OK"))
+    except Exception:
+        session.rollback()
+        checks.append(("Database read", "FAILED"))
+    checks.extend([
+        ("WhatsApp Cloud API", "Configured" if os.getenv("META_API_TOKEN", "").strip() and os.getenv("META_PHONE_NUMBER_ID", "").strip() else "Missing configuration"),
+        ("Telegram bot", "Configured" if os.getenv("TELEGRAM_BOT_TOKEN", "").strip() else "Missing configuration"),
+        ("Paystack", "Configured" if os.getenv("PAYSTACK_SECRET_KEY", "").strip() else "Missing configuration"),
+        ("Flutterwave", "Configured" if os.getenv("FLW_SECRET_KEY", "").strip() else "Missing configuration"),
+    ])
+    lines = ["WAJ VTU SYSTEM HEALTH — READ ONLY"]
+    lines.extend(f"{name}: {status}" for name, status in checks)
+    lines.append("\nThis is a configuration/database check, not a live provider uptime test.")
+    return "\n".join(lines)
+
+
 def _help_message():
     return (
         "🤖 WAJ VTU OWNER DASHBOARD\n\n"
@@ -146,6 +250,11 @@ def _help_message():
         "/users — total customer count\n"
         "/transactions — today's transaction overview\n"
         "/wallet — combined customer wallet balance\n"
+        "/customer <phone|email|ID> — find a customer\n"
+        "/transaction <reference|ID> — find a transaction\n"
+        "/tickets — latest support queue\n"
+        "/ticket <ticket_code> — inspect one ticket\n"
+        "/audit — recent admin audit events\n"
         "Send a data-plan price screenshot to prepare a price update for approval.\n"
         "/help — show this guide"
     )
@@ -174,6 +283,27 @@ def handle_owner_command(text, session):
         return build_stats_message(session, "today")
     if command == "/wallet":
         return build_wallet_message(session)
+    if command == "/customer":
+        parts = raw.split(maxsplit=1)
+        return _search_customer(session, parts[1] if len(parts) > 1 else "")
+    if command in {"/transaction", "/tx"}:
+        parts = raw.split(maxsplit=1)
+        return _search_transaction(session, parts[1] if len(parts) > 1 else "")
+    if command == "/tickets":
+        return _support_report(session)
+    if command == "/ticket":
+        parts = raw.split(maxsplit=1)
+        return _support_report(session, parts[1] if len(parts) > 1 else "")
+    if command == "/audit":
+        return _audit_report(session)
+    if command == "/gateway":
+        return _gateway_report()
+    if command == "/health":
+        return _system_health_report(session)
+    if normalized in {"🔎 find customer", "find customer"}:
+        return "Send /customer followed by exact phone, email or customer ID."
+    if normalized in {"🔍 find transaction", "find transaction"}:
+        return "Send /transaction followed by exact transaction reference or ID."
     return "I don't recognize that option. Use the buttons below or send /help."
 
 

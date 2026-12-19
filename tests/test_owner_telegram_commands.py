@@ -241,3 +241,98 @@ def test_non_owner_photo_is_ignored(client, monkeypatch):
         json={"message": {"chat": {"id": 999999}, "photo": [{"file_id": "private"}]}},
     )
     assert response.status_code == 200
+
+
+def test_read_only_customer_lookup_by_phone_and_id(stats_session):
+    user = make_user(stats_session, "9", "75.00", datetime(2026, 12, 18, 10, 0, 0))
+    stats_session.commit()
+    by_phone = commands.handle_owner_command(f"/customer {user.phone}", stats_session)
+    by_id = commands.handle_owner_command(f"/customer {user.id}", stats_session)
+    assert "CUSTOMER LOOKUP — READ ONLY" in by_phone
+    assert user.phone in by_phone
+    assert "Wallet information is view-only" in by_id
+
+
+def test_read_only_transaction_lookup_by_reference(stats_session):
+    user = make_user(stats_session, "10", "0.00", datetime(2026, 12, 18, 10, 0, 0))
+    make_transaction(stats_session, user, "LOOKUP", "DATA", "350.00", "SUCCESS", datetime(2026, 12, 18, 11, 0, 0))
+    stats_session.commit()
+    report = commands.handle_owner_command("/transaction TEST-LOOKUP", stats_session)
+    assert "TRANSACTION LOOKUP — READ ONLY" in report
+    assert "TEST-LOOKUP" in report
+    assert "₦350.00" in report
+
+
+def test_lookup_commands_require_exact_identifiers(stats_session):
+    assert "Send /customer" in commands.handle_owner_command("/customer", stats_session)
+    assert "Send /transaction" in commands.handle_owner_command("/transaction", stats_session)
+    assert "No matching customer" in commands.handle_owner_command("/customer unknown", stats_session)
+    assert "No matching transaction" in commands.handle_owner_command("/transaction unknown", stats_session)
+
+
+def test_support_queue_and_ticket_lookup_are_read_only(stats_session):
+    ticket = commands.SupportTicket(
+        ticket_code="WAJ-SUP-TEST1",
+        customer_phone="08012345678",
+        service_type="DATA",
+        category="Failed data purchase",
+        description="Customer reports that the data bundle was not received.",
+        status="OPEN",
+    )
+    stats_session.add(ticket)
+    stats_session.commit()
+    queue = commands.handle_owner_command("/tickets", stats_session)
+    detail = commands.handle_owner_command("/ticket WAJ-SUP-TEST1", stats_session)
+    assert "SUPPORT QUEUE — READ ONLY" in queue
+    assert "WAJ-SUP-TEST1" in queue
+    assert "SUPPORT TICKET — READ ONLY" in detail
+    assert "Failed data purchase" in detail
+    assert "not received" in detail
+
+
+def test_audit_report_is_read_only(stats_session):
+    stats_session.add(commands.AdminAuditLog(
+        username="admin",
+        action="provider_settings_viewed",
+        success=True,
+        reason="Viewed provider configuration",
+    ))
+    stats_session.commit()
+    report = commands.handle_owner_command("/audit", stats_session)
+    assert "RECENT ADMIN AUDIT — READ ONLY" in report
+    assert "provider_settings_viewed" in report
+    assert "SUCCESS" in report
+
+
+
+def test_gateway_report_shows_active_provider_and_secret_presence(monkeypatch):
+    monkeypatch.setenv("PAYSTACK_SECRET_KEY", "test-secret")
+    monkeypatch.delenv("FLW_SECRET_KEY", raising=False)
+    monkeypatch.setattr("wallet_service.get_active_payment_provider", lambda: "paystack")
+    report = commands.handle_owner_command("/gateway", None)
+    assert "Active for new deposits: Paystack" in report
+    assert "Paystack credentials: Configured" in report
+    assert "Flutterwave credentials: Missing" in report
+    assert "test-secret" not in report
+    assert "not live gateway API availability" in report
+
+
+def test_system_health_report_checks_database_and_integration_configuration(stats_session, monkeypatch):
+    monkeypatch.setenv("META_API_TOKEN", "meta-test")
+    monkeypatch.setenv("META_PHONE_NUMBER_ID", "phone-test")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "telegram-test")
+    monkeypatch.delenv("PAYSTACK_SECRET_KEY", raising=False)
+    monkeypatch.setenv("FLW_SECRET_KEY", "flw-test")
+    report = commands.handle_owner_command("/health", stats_session)
+    assert "Database read: OK" in report
+    assert "WhatsApp Cloud API: Configured" in report
+    assert "Telegram bot: Configured" in report
+    assert "Paystack: Missing configuration" in report
+    assert "Flutterwave: Configured" in report
+    assert "not a live provider uptime test" in report
+
+
+def test_gateway_and_health_buttons_are_persistent_menu_options():
+    assert commands.MENU_COMMANDS["🛠 gateway status"] == "/gateway"
+    assert commands.MENU_COMMANDS["🩺 system health"] == "/health"
+    assert "PAYMENT GATEWAY STATUS" in commands.handle_owner_command("🛠 Gateway Status", None)
