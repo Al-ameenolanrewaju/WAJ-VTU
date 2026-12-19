@@ -241,3 +241,30 @@ def test_non_owner_photo_is_ignored(client, monkeypatch):
         json={"message": {"chat": {"id": 999999}, "photo": [{"file_id": "private"}]}},
     )
     assert response.status_code == 200
+
+
+def test_read_only_customer_lookup_by_phone_and_id(stats_session):
+    user = make_user(stats_session, "9", "75.00", datetime(2026, 12, 18, 10, 0, 0))
+    stats_session.commit()
+    by_phone = commands.handle_owner_command(f"/customer {user.phone}", stats_session)
+    by_id = commands.handle_owner_command(f"/customer {user.id}", stats_session)
+    assert "CUSTOMER LOOKUP — READ ONLY" in by_phone
+    assert user.phone in by_phone
+    assert "Wallet information is view-only" in by_id
+
+
+def test_read_only_transaction_lookup_by_reference(stats_session):
+    user = make_user(stats_session, "10", "0.00", datetime(2026, 12, 18, 10, 0, 0))
+    make_transaction(stats_session, user, "LOOKUP", "DATA", "350.00", "SUCCESS", datetime(2026, 12, 18, 11, 0, 0))
+    stats_session.commit()
+    report = commands.handle_owner_command("/transaction TEST-LOOKUP", stats_session)
+    assert "TRANSACTION LOOKUP — READ ONLY" in report
+    assert "TEST-LOOKUP" in report
+    assert "₦350.00" in report
+
+
+def test_lookup_commands_require_exact_identifiers(stats_session):
+    assert "Send /customer" in commands.handle_owner_command("/customer", stats_session)
+    assert "Send /transaction" in commands.handle_owner_command("/transaction", stats_session)
+    assert "No matching customer" in commands.handle_owner_command("/customer unknown", stats_session)
+    assert "No matching transaction" in commands.handle_owner_command("/transaction unknown", stats_session)
