@@ -336,3 +336,42 @@ def test_gateway_and_health_buttons_are_persistent_menu_options():
     assert commands.MENU_COMMANDS["🛠 gateway status"] == "/gateway"
     assert commands.MENU_COMMANDS["🩺 system health"] == "/health"
     assert "PAYMENT GATEWAY STATUS" in commands.handle_owner_command("🛠 Gateway Status", None)
+
+
+def test_expanded_owner_keyboard_buttons_are_registered():
+    expected = {
+        "🎫 support tickets": "/tickets",
+        "📋 admin audit": "/audit",
+        "🚨 failed transactions": "/failures",
+        "⏳ pending transactions": "/pending",
+        "🧩 service overview": "/services",
+        "📣 marketing overview": "/marketing",
+        "🤝 referral overview": "/referrals",
+    }
+    assert all(commands.MENU_COMMANDS[key] == value for key, value in expected.items())
+    keyboard_text = {
+        button["text"]
+        for row in commands.OWNER_REPLY_KEYBOARD["keyboard"]
+        for button in row
+    }
+    assert {"🎫 Support Tickets", "📋 Admin Audit", "🚨 Failed Transactions",
+            "⏳ Pending Transactions", "🧩 Service Overview",
+            "📣 Marketing Overview", "🤝 Referral Overview"} <= keyboard_text
+
+
+def test_failed_and_pending_transaction_reports_are_read_only(stats_session):
+    user = make_user(stats_session, "91", "0.00", datetime(2026, 12, 18, 10, 0, 0))
+    make_transaction(stats_session, user, "FAIL", "DATA", "250.00", "FAILED", datetime(2026, 12, 18, 11, 0, 0))
+    make_transaction(stats_session, user, "WAIT", "AIRTIME", "100.00", "PENDING", datetime(2026, 12, 18, 12, 0, 0))
+    stats_session.commit()
+    failed = commands.handle_owner_command("/failures", stats_session)
+    pending = commands.handle_owner_command("/pending", stats_session)
+    assert "FAILED TRANSACTIONS" in failed and "TEST-FAIL" in failed
+    assert "PENDING TRANSACTIONS" in pending and "TEST-WAIT" in pending
+    assert stats_session.query(Transaction).filter_by(reference="TEST-FAIL").one().status == "FAILED"
+
+
+def test_service_marketing_and_referral_reports_handle_empty_database(stats_session):
+    assert "SERVICE OVERVIEW" in commands.handle_owner_command("/services", stats_session)
+    assert "MARKETING OVERVIEW — 0 campaigns" in commands.handle_owner_command("/marketing", stats_session)
+    assert "REFERRAL OVERVIEW — 0 referrals" in commands.handle_owner_command("/referrals", stats_session)
