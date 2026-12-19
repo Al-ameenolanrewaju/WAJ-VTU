@@ -9,7 +9,7 @@ import requests
 from flask import Blueprint, current_app, request, jsonify
 from sqlalchemy import func
 
-from models import db, User, Transaction
+from models import db, User, Transaction, SupportTicket, AdminAuditLog
 
 logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
@@ -173,6 +173,27 @@ def _search_transaction(session, query):
     return "".join(lines)
 
 
+def _support_report(session, code=None):
+    if code:
+        ticket = session.query(SupportTicket).filter(SupportTicket.ticket_code == code.strip()).first()
+        if ticket is None:
+            return 'No support ticket found for that exact ticket code.'
+        return (f'SUPPORT TICKET — READ ONLY\\nTicket: {ticket.ticket_code}\\nStatus: {ticket.status}\\nCustomer: {ticket.customer_phone}\\nReference: {ticket.reference or "N/A"}\\nService: {ticket.service_type}\\nCategory: {ticket.category or "N/A"}\\nDescription: {ticket.description[:700]}')
+    rows = session.query(SupportTicket).order_by(SupportTicket.created_at.desc()).limit(8).all()
+    counts = {s: session.query(func.count(SupportTicket.id)).filter(func.upper(SupportTicket.status) == s).scalar() or 0 for s in ('OPEN', 'IN_PROGRESS', 'RESOLVED')}
+    lines = [f'SUPPORT QUEUE — READ ONLY\\nOpen: {counts["OPEN"]} | In progress: {counts["IN_PROGRESS"]} | Resolved: {counts["RESOLVED"]}']
+    lines.extend([f'{t.ticket_code} · {t.status} · {t.customer_phone}' for t in rows])
+    lines.append('Use /ticket <ticket_code> to inspect one ticket.')
+    return '\\n'.join(lines)
+
+
+def _audit_report(session):
+    rows = session.query(AdminAuditLog).order_by(AdminAuditLog.created_at.desc()).limit(8).all()
+    if not rows:
+        return 'ADMIN AUDIT — No audit events found.'
+    return 'RECENT ADMIN AUDIT — READ ONLY\\n' + '\\n'.join(f'{x.username} · {x.action} · {"SUCCESS" if x.success else "FAILED"} · {x.created_at.strftime("%d %b %H:%M UTC") if x.created_at else "Unknown"}' for x in rows)
+
+
 def _help_message():
     return (
         "🤖 WAJ VTU OWNER DASHBOARD\n\n"
@@ -218,6 +239,13 @@ def handle_owner_command(text, session):
     if command in {"/transaction", "/tx"}:
         parts = raw.split(maxsplit=1)
         return _search_transaction(session, parts[1] if len(parts) > 1 else "")
+    if command == "/tickets":
+        return _support_report(session)
+    if command == "/ticket":
+        parts = raw.split(maxsplit=1)
+        return _support_report(session, parts[1] if len(parts) > 1 else "")
+    if command == "/audit":
+        return _audit_report(session)
     if normalized in {"🔎 find customer", "find customer"}:
         return "Send /customer followed by exact phone, email or customer ID."
     if normalized in {"🔍 find transaction", "find transaction"}:
