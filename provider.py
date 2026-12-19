@@ -74,7 +74,7 @@ _CATALOG_CACHE_FILE = os.path.join(
 )
 
 FRESH_CATALOG_TTL = 3600 * 2  # 2 hours fresh for non-data catalogues
-DATA_PLANS_FRESH_TTL = 300  # Recheck availability every 5 minutes
+DATA_PLANS_FRESH_TTL = 120  # Recheck availability every 2 minutes
 STALE_CATALOG_TTL = 86400 * 30  # 30 days stale for non-data catalogues
 
 
