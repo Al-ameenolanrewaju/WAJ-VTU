@@ -311,6 +311,71 @@ def test_duplicate_webhook_does_not_double_reward(client):
         assert ReferralReward.query.filter_by(referral_id=Referral.query.filter_by(referred_user_id=referred.id).first().id).count() == 1
 
 
+
+def test_non_purchase_transaction_types_do_not_qualify(client):
+    """Deposits, referral credits and admin adjustments must never trigger rewards."""
+    with app.app_context():
+        referrer = _create_test_user("115", balance=0.0)
+        referred = _create_test_user("116", balance=2000.0)
+        attach_referral(referred, referrer.referral_code)
+
+        for tx_type in ("DEPOSIT", "REFERRAL_REWARD", "WALLET_ADJUSTMENT", "UNKNOWN"):
+            tx = Transaction(
+                user_id=referred.id,
+                reference=f"TX_{tx_type}_{uuid.uuid4().hex[:8]}",
+                type=tx_type,
+                amount=Decimal("2000.00"),
+                status="SUCCESS",
+            )
+            db.session.add(tx)
+            db.session.commit()
+            ok, _ = process_referral_reward_for_transaction(tx)
+            assert ok is False
+
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("0.00")
+        assert ReferralReward.query.filter_by(referred_user_id=referred.id).count() == 0
+
+
+def test_qualified_referral_can_be_rewarded_after_quota_increases(client):
+    """A referral blocked by the reward cap remains eligible after the cap is raised."""
+    with app.app_context():
+        referrer = _create_test_user("117", balance=0.0)
+        referred = _create_test_user("118", balance=2000.0)
+        attach_referral(referred, referrer.referral_code)
+
+        set_marketing_setting("REFERRAL_MAX_REWARDS_PER_REFERRER", "1")
+        existing_referred = _create_test_user("119", balance=2000.0)
+        attach_referral(existing_referred, referrer.referral_code)
+        existing_tx = Transaction(
+            user_id=existing_referred.id,
+            reference=f"TX_CAP_{uuid.uuid4().hex[:8]}",
+            type="DATA",
+            amount=Decimal("700.00"),
+            status="SUCCESS",
+        )
+        db.session.add(existing_tx)
+        db.session.commit()
+        assert process_referral_reward_for_transaction(existing_tx)[0] is True
+
+        blocked_tx = Transaction(
+            user_id=referred.id,
+            reference=f"TX_BLOCKED_{uuid.uuid4().hex[:8]}",
+            type="DATA",
+            amount=Decimal("700.00"),
+            status="SUCCESS",
+        )
+        db.session.add(blocked_tx)
+        db.session.commit()
+        ok, _ = process_referral_reward_for_transaction(blocked_tx)
+        assert ok is False
+        assert Referral.query.filter_by(referred_user_id=referred.id).first().status == "QUALIFIED"
+
+        set_marketing_setting("REFERRAL_MAX_REWARDS_PER_REFERRER", "0")
+        ok, _ = process_referral_reward_for_transaction(blocked_tx)
+        assert ok is True
+        assert db.session.get(User, referrer.id).wallet_balance == Decimal("200.00")
+
+
 # ==============================================================================
 # 2. DAILY DATA DEAL TESTS
 # ==============================================================================
