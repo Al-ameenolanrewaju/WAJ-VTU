@@ -21,7 +21,8 @@ OWNER_REPLY_KEYBOARD = {
         [{"text": "📊 Today's Stats"}, {"text": "📅 Weekly Stats"}],
         [{"text": "🗓 Monthly Stats"}, {"text": "📈 All-Time Stats"}],
         [{"text": "👥 Total Users"}, {"text": "🧾 Transactions"}],
-        [{"text": "💰 Wallet Overview"}, {"text": "❓ Help & Commands"}],
+        [{"text": "💰 Wallet Overview"}, {"text": "🔎 Find Customer"}],
+        [{"text": "🔍 Find Transaction"}, {"text": "❓ Help & Commands"}],
     ],
     "resize_keyboard": True,
     "one_time_keyboard": False,
@@ -135,6 +136,43 @@ def build_wallet_message(session):
     )
 
 
+def _search_customer(session, query):
+    """Read-only exact customer lookup."""
+    from sqlalchemy import or_
+    value = (query or "").strip()
+    if not value:
+        return "Send /customer followed by phone, WhatsApp ID, email or customer ID."
+    filters = [User.phone == value, User.whatsapp_id == value, User.email == value.lower()]
+    if value.isdigit():
+        filters.append(User.id == int(value))
+    rows = session.query(User).filter(or_(*filters)).limit(6).all()
+    if not rows:
+        return "No matching customer found."
+    lines = ["CUSTOMER LOOKUP — READ ONLY"]
+    for user in rows:
+        lines.append(f"\nID: {user.id}\nName: {user.name or 'User'}\nPhone: {user.phone}\nEmail: {user.email or 'Not provided'}\nWallet: ₦{float(user.wallet_balance or 0):,.2f}")
+    lines.append("\nWallet information is view-only.")
+    return "".join(lines)
+
+
+def _search_transaction(session, query):
+    """Read-only exact transaction lookup."""
+    from sqlalchemy import or_
+    value = (query or "").strip()
+    if not value:
+        return "Send /transaction followed by exact reference or numeric ID."
+    filters = [Transaction.reference == value, Transaction.provider_reference == value]
+    if value.isdigit():
+        filters.append(Transaction.id == int(value))
+    rows = session.query(Transaction).filter(or_(*filters)).limit(6).all()
+    if not rows:
+        return "No matching transaction found."
+    lines = ["TRANSACTION LOOKUP — READ ONLY"]
+    for tx in rows:
+        lines.append(f"\nID: {tx.id}\nReference: {tx.reference}\nType: {tx.type}\nAmount: ₦{float(tx.amount or 0):,.2f}\nStatus: {tx.status}\nCustomer ID: {tx.user_id}\nProvider: {tx.provider_name or 'N/A'}")
+    return "".join(lines)
+
+
 def _help_message():
     return (
         "🤖 WAJ VTU OWNER DASHBOARD\n\n"
@@ -174,6 +212,16 @@ def handle_owner_command(text, session):
         return build_stats_message(session, "today")
     if command == "/wallet":
         return build_wallet_message(session)
+    if command == "/customer":
+        parts = raw.split(maxsplit=1)
+        return _search_customer(session, parts[1] if len(parts) > 1 else "")
+    if command in {"/transaction", "/tx"}:
+        parts = raw.split(maxsplit=1)
+        return _search_transaction(session, parts[1] if len(parts) > 1 else "")
+    if normalized in {"🔎 find customer", "find customer"}:
+        return "Send /customer followed by exact phone, email or customer ID."
+    if normalized in {"🔍 find transaction", "find transaction"}:
+        return "Send /transaction followed by exact transaction reference or ID."
     return "I don't recognize that option. Use the buttons below or send /help."
 
 
