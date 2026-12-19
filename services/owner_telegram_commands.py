@@ -296,6 +296,10 @@ def handle_owner_command(text, session):
         return _support_report(session, parts[1] if len(parts) > 1 else "")
     if command == "/audit":
         return _audit_report(session)
+    if command == "/gateway":
+        return _gateway_report()
+    if command == "/health":
+        return _system_health_report(session)
     if normalized in {"🔎 find customer", "find customer"}:
         return "Send /customer followed by exact phone, email or customer ID."
     if normalized in {"🔍 find transaction", "find transaction"}:
