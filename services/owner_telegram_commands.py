@@ -9,7 +9,8 @@ import requests
 from flask import Blueprint, current_app, request, jsonify
 from sqlalchemy import func
 
-from models import (db, User, Transaction, SupportTicket, AdminAuditLog,\n                    ServiceMarkup, MarketingCampaign, Referral, ReferralReward)
+from models import (db, User, Transaction, SupportTicket, AdminAuditLog,
+                    ServiceMarkup, MarketingCampaign, Referral, ReferralReward)
 
 logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
@@ -23,7 +24,8 @@ OWNER_REPLY_KEYBOARD = {
         [{"text": "👥 Total Users"}, {"text": "🧾 Transactions"}],
         [{"text": "💰 Wallet Overview"}, {"text": "🔎 Find Customer"}],
         [{"text": "🔍 Find Transaction"}, {"text": "🛠 Gateway Status"}],
-        [{"text": "🩺 System Health"}, {"text": "🎫 Support Tickets"}],\n        [{"text": "📋 Admin Audit"}, {"text": "🚨 Failed Transactions"}],\n        [{"text": "⏳ Pending Transactions"}, {"text": "🧩 Service Overview"}],\n        [{"text": "📣 Marketing Overview"}, {"text": "🤝 Referral Overview"}],\n        [{"text": "❓ Help & Commands"}],
+        [{"text": "🩺 System Health"}, {"text": "🎫 Support Tickets"}],
+        [{"text": "📋 Admin Audit"}, {"text": "🚨 Failed Transactions"}],\n        [{"text": "⏳ Pending Transactions"}, {"text": "🧩 Service Overview"}],\n        [{"text": "📣 Marketing Overview"}, {"text": "🤝 Referral Overview"}],\n        [{"text": "❓ Help & Commands"}],
     ],
     "resize_keyboard": True,
     "one_time_keyboard": False,
@@ -213,10 +215,10 @@ def _transaction_status_report(session, status):
     lines = [f"{status} TRANSACTIONS — {count:,} total (latest 8)"]
     for tx in rows:
         lines.append(
-            f"\\n{tx.reference} · {tx.type} · ₦{float(tx.amount or 0):,.2f}"
+            f"\n{tx.reference} · {tx.type} · ₦{float(tx.amount or 0):,.2f}"
             f" · {tx.created_at.strftime('%d %b %H:%M') if tx.created_at else 'Unknown date'}"
         )
-    lines.append("\\nRead-only report. No transaction status or wallet was changed.")
+    lines.append("\nRead-only report. No transaction status or wallet was changed.")
     return "".join(lines)
 
 
@@ -230,8 +232,8 @@ def _service_overview(session):
     lines = ["SERVICE OVERVIEW — SUCCESSFUL TRANSACTIONS"]
     for service, count, volume in rows:
         lines.append(f"{service}: {int(count):,} transactions · ₦{float(volume):,.2f}")
-    lines.append("\\nFigures are transaction volume, not profit.")
-    return "\\n".join(lines)
+    lines.append("\nFigures are transaction volume, not profit.")
+    return "\n".join(lines)
 
 
 def _marketing_overview(session):
@@ -243,14 +245,14 @@ def _marketing_overview(session):
     lines = [f"MARKETING OVERVIEW — {total:,} campaigns"]
     lines.extend(f"{status}: {int(count):,}" for status, count in status_rows)
     if rows:
-        lines.append("\\nLATEST CAMPAIGNS")
+        lines.append("\nLATEST CAMPAIGNS")
         lines.extend(
             f"{campaign.title[:60]} · {campaign.status} · sent {campaign.sent_count:,}/{campaign.total_recipients:,}"
             for campaign in rows
         )
     else:
         lines.append("No campaigns found.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _referral_overview(session):
@@ -266,7 +268,7 @@ def _referral_overview(session):
         f"₦{float(rewards[1] or 0):,.2f}"
     )
     lines.append("Read-only report. No referral rewards or wallet balances were changed.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _gateway_report():
