@@ -73,8 +73,9 @@ _CATALOG_CACHE_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "instance", "catalog_cache.json"
 )
 
-FRESH_CATALOG_TTL = 3600 * 2  # 2 hours fresh
-STALE_CATALOG_TTL = 86400 * 30  # 30 days stale
+FRESH_CATALOG_TTL = 3600 * 2  # 2 hours fresh for non-data catalogues
+DATA_PLANS_FRESH_TTL = 120  # Recheck availability every 2 minutes
+STALE_CATALOG_TTL = 86400 * 30  # 30 days stale for non-data catalogues
 
 
 def _load_catalog_cache():
@@ -113,9 +114,10 @@ def _swiftbills_request(endpoint: str, method: str = "GET", payload: dict | None
         if cached and isinstance(cached, dict) and "data" in cached:
             timestamp = cached.get("timestamp", 0)
             now = time.time()
-            if now - timestamp < FRESH_CATALOG_TTL:
+            fresh_ttl = DATA_PLANS_FRESH_TTL if clean_endpoint == "data_plans" else FRESH_CATALOG_TTL
+            if now - timestamp < fresh_ttl:
                 return cached["data"]
-            elif now - timestamp < STALE_CATALOG_TTL:
+            elif clean_endpoint != "data_plans" and now - timestamp < STALE_CATALOG_TTL:
                 # Return stale data immediately so caller doesn't wait; refresh in background
                 if clean_endpoint not in _SWIFTBILLS_BACKGROUND_REFRESHING:
                     def _async_refresh(ep=clean_endpoint):
@@ -160,6 +162,21 @@ def _swiftbills_request(endpoint: str, method: str = "GET", payload: dict | None
     data = response.json()
 
     if is_cacheable_get and data:
+        previous = _SWIFTBILLS_GET_CACHE.get(clean_endpoint, {})
+        previous_data = previous.get("data") if isinstance(previous, dict) else None
+        if clean_endpoint == "data_plans" and isinstance(previous_data, list) and isinstance(data, list):
+            def _catalogue_ids(rows):
+                return {
+                    str(row.get("plan_id"))
+                    for row in rows
+                    if isinstance(row, dict) and row.get("plan_id") not in (None, "")
+                }
+            removed_ids = sorted(_catalogue_ids(previous_data) - _catalogue_ids(data))
+            added_ids = sorted(_catalogue_ids(data) - _catalogue_ids(previous_data))
+            if removed_ids:
+                logger.warning("SwiftBills catalogue removed plan IDs: %s", ", ".join(removed_ids))
+            if added_ids:
+                logger.info("SwiftBills catalogue added plan IDs: %s", ", ".join(added_ids))
         _SWIFTBILLS_GET_CACHE[clean_endpoint] = {
             "data": data,
             "timestamp": time.time(),

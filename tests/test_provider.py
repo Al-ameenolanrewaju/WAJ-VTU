@@ -384,3 +384,61 @@ def test_fetch_data_variations_preserves_distinct_swiftbills_plan_ids_with_same_
         "swiftbills:1:101",
         "swiftbills:1:102",
     }
+
+
+def test_swiftbills_data_plans_refreshes_expired_cache_synchronously(monkeypatch, tmp_path):
+    import provider
+    import time
+
+    monkeypatch.setattr(provider, "SWIFTBILLS_API_KEY", "test-key")
+    monkeypatch.setattr(provider, "_CATALOG_CACHE_FILE", str(tmp_path / "catalog.json"))
+    monkeypatch.setattr(provider, "_SWIFTBILLS_GET_CACHE", {
+        "data_plans": {
+            "data": [
+                {"network": "MTN", "plan_id": 100, "price": 100},
+                {"network": "MTN", "plan_id": 101, "price": 200},
+            ],
+            "timestamp": time.time() - provider.DATA_PLANS_FRESH_TTL - 1,
+        }
+    })
+    calls = []
+
+    class Response:
+        ok = True
+        def raise_for_status(self):
+            return None
+        def json(self):
+            return [{"network": "MTN", "plan_id": 100, "price": 100}]
+
+    def fake_get(url, headers, timeout):
+        calls.append(url)
+        return Response()
+
+    monkeypatch.setattr(provider.requests, "get", fake_get)
+
+    result = provider._swiftbills_request("data_plans")
+
+    assert len(calls) == 1
+    assert [row["plan_id"] for row in result] == [100]
+    assert provider._SWIFTBILLS_GET_CACHE["data_plans"]["data"] == result
+
+
+def test_swiftbills_data_plans_does_not_serve_stale_cache_when_refresh_fails(monkeypatch):
+    import provider
+    import time
+
+    monkeypatch.setattr(provider, "SWIFTBILLS_API_KEY", "test-key")
+    monkeypatch.setattr(provider, "_SWIFTBILLS_GET_CACHE", {
+        "data_plans": {
+            "data": [{"network": "MTN", "plan_id": 100, "price": 100}],
+            "timestamp": time.time() - provider.DATA_PLANS_FRESH_TTL - 1,
+        }
+    })
+
+    def failed_get(url, headers, timeout):
+        raise requests.ConnectionError("provider unavailable")
+
+    monkeypatch.setattr(provider.requests, "get", failed_get)
+
+    with pytest.raises(requests.ConnectionError):
+        provider._swiftbills_request("data_plans")
