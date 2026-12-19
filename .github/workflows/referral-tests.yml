@@ -1,0 +1,43 @@
+name: Referral and marketing regression tests
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/referral_service.py"
+      - "tests/test_marketing_automation.py"
+      - "models.py"
+      - "app.py"
+      - "services/marketing_settings.py"
+      - ".github/workflows/referral-tests.yml"
+  push:
+    branches:
+      - "fix/referral-reliability-audit"
+
+permissions:
+  contents: read
+
+jobs:
+  referral-regression-tests:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: test-secret
+      IS_TESTING: "true"
+      DATABASE_URL: sqlite:///referral-ci.db
+      ALLOW_DB_MUTATIONS: "true"
+      META_VERIFY_TOKEN: meta-token
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install application and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pytest
+      - name: Run referral and marketing regression tests
+        run: python -m pytest -q tests/test_marketing_automation.py

@@ -139,72 +139,84 @@ def attach_referral(referred_user, referral_code):
 
 def process_referral_reward_for_transaction(transaction):
     """
-    Evaluates whether a successful transaction triggers a referral reward.
-    Must be called when a transaction status reaches SUCCESS.
+    Idempotently reward a referrer for the referred customer's first qualifying
+    successful service purchase. The caller must invoke this after the purchase
+    transaction has been committed as SUCCESS.
 
-    Requirements & Fraud Prevention:
-    - Referral program must be enabled.
-    - Transaction must be successful (status == 'SUCCESS').
-    - Transaction cannot be a DEPOSIT (reward on actual value purchase).
-    - Transaction amount must meet or exceed minimum qualifying transaction setting.
-    - Referred customer must have a pending referral record.
-    - Customer cannot have previously triggered a referral reward.
-    - Maximum rewards per referrer limit respected if configured.
-    - Atomic database operations prevent race conditions and duplicate rewards.
+    Referral and referrer rows are locked where the database supports row locks;
+    unique ReferralReward constraints remain the final cross-worker guard.
     """
     if not get_setting_bool("REFERRAL_ENABLED", True):
         return False, "Referral system disabled."
 
-    if not transaction or transaction.status != "SUCCESS":
+    if transaction is None or str(transaction.status or "").upper() != "SUCCESS":
         return False, "Transaction is not successful."
 
-    # Exclude wallet deposits — qualifying transaction is a service purchase
-    if transaction.type == "DEPOSIT":
-        return False, "Deposits do not qualify for referral rewards."
+    # Only actual VTU/service purchases qualify. Deposits, referral credits,
+    # admin adjustments and any future non-purchase transaction types are excluded.
+    eligible_types = {"AIRTIME", "DATA", "CABLE", "ELECTRICITY", "BETTING", "EDU"}
+    transaction_type = str(transaction.type or "").strip().upper()
+    if transaction_type not in eligible_types:
+        return False, f"Transaction type {transaction_type or 'UNKNOWN'} does not qualify."
+
+    try:
+        amount = Decimal(str(transaction.amount))
+    except Exception:
+        return False, "Transaction amount is invalid."
+    if not amount.is_finite() or amount <= 0:
+        return False, "Transaction amount must be positive."
 
     min_amount = get_setting_decimal("REFERRAL_MIN_TRANSACTION", "500.00")
-    if Decimal(str(transaction.amount)) < min_amount:
-        return False, f"Transaction amount {transaction.amount} is below minimum {min_amount}."
+    if amount < min_amount:
+        return False, f"Transaction amount {amount} is below minimum {min_amount}."
 
-    user_id = transaction.user_id
-    referral = Referral.query.filter_by(referred_user_id=user_id).first()
+    # Lock the referral first so concurrent success callbacks serialize.
+    referral = (
+        Referral.query.filter_by(referred_user_id=transaction.user_id)
+        .with_for_update()
+        .first()
+    )
     if not referral:
         return False, "No referral found for this customer."
 
-    # Verify no reward has already been issued for this referred user
-    existing_reward = ReferralReward.query.filter_by(referred_user_id=user_id).first()
+    existing_reward = ReferralReward.query.filter_by(
+        referred_user_id=transaction.user_id
+    ).first()
     if existing_reward or referral.status == "REWARDED":
         return False, "Reward already issued for this referred customer."
 
-    if referral.status != "PENDING":
+    if referral.status not in {"PENDING", "QUALIFIED"}:
         return False, f"Referral status is {referral.status}, not eligible."
 
-    referrer = db.session.get(User, referral.referrer_id)
+    referrer = (
+        User.query.filter_by(id=referral.referrer_id)
+        .with_for_update()
+        .first()
+    )
     if not referrer:
         return False, "Referrer account not found."
 
-    # Check max rewards per referrer limit (0 = unlimited)
     max_rewards = get_setting_int("REFERRAL_MAX_REWARDS_PER_REFERRER", 0)
     if max_rewards > 0:
-        rewards_count = ReferralReward.query.filter_by(referrer_id=referrer.id).count()
+        rewards_count = ReferralReward.query.filter_by(
+            referrer_id=referrer.id
+        ).count()
         if rewards_count >= max_rewards:
-            referral.status = "QUALIFIED"
-            db.session.commit()
+            if referral.status != "QUALIFIED":
+                referral.status = "QUALIFIED"
+                db.session.commit()
             return False, "Referrer has reached the maximum reward quota."
 
     reward_amount = get_setting_decimal("REFERRAL_REWARD_AMOUNT", "100.00")
-    if reward_amount <= 0:
+    if not reward_amount.is_finite() or reward_amount <= 0:
         return False, "Reward amount is zero or negative."
 
     now = datetime.now(timezone.utc)
-
-    # Atomic creation of reward record and wallet credit
     try:
-        # Create ReferralReward record (unique constraint guarantees single execution)
         reward = ReferralReward(
             referral_id=referral.id,
             referrer_id=referrer.id,
-            referred_user_id=user_id,
+            referred_user_id=transaction.user_id,
             transaction_id=transaction.id,
             amount=reward_amount,
             status="CREDITED",
@@ -212,10 +224,8 @@ def process_referral_reward_for_transaction(transaction):
         )
         db.session.add(reward)
 
-        # Credit referrer wallet
-        referrer.wallet_balance += reward_amount
+        referrer.wallet_balance = Decimal(str(referrer.wallet_balance or "0.00")) + reward_amount
 
-        # Create wallet ledger transaction for full transparency
         ledger_tx = Transaction(
             user_id=referrer.id,
             reference=f"REF_REW_{uuid.uuid4().hex[:10].upper()}",
@@ -228,35 +238,39 @@ def process_referral_reward_for_transaction(transaction):
             description="Referral Reward",
             meta_data={
                 "referral_id": referral.id,
-                "referred_user_id": user_id,
+                "referred_user_id": transaction.user_id,
                 "qualifying_transaction_ref": transaction.reference,
                 "reward_amount": str(reward_amount),
             },
             created_at=now,
         )
         db.session.add(ledger_tx)
-
-        # Update referral status
         referral.status = "REWARDED"
         referral.rewarded_at = now
-
         db.session.commit()
-        try:
-            from services.user_notification_service import create_user_notification
-            create_user_notification(
-                referrer.id,
-                "Referral Bonus Received! 🎁",
-                f"You earned ₦{reward_amount:,.2f} bonus because your referred friend completed their first order!",
-                "REFERRAL_BONUS",
-                "/referrals"
-            )
-        except Exception:
-            pass
-        return True, f"Referrer {referrer.id} credited NGN {reward_amount}."
     except Exception as exc:
         db.session.rollback()
+        # A concurrent worker may have won the unique referral/referred-user
+        # constraint. Treat that as already processed, not as another credit.
+        existing_reward = ReferralReward.query.filter_by(
+            referred_user_id=transaction.user_id
+        ).first()
+        if existing_reward:
+            return False, "Reward already issued for this referred customer."
         return False, f"Failed to credit referral reward: {str(exc)}"
 
+    try:
+        from services.user_notification_service import create_user_notification
+        create_user_notification(
+            referrer.id,
+            "Referral Bonus Received! 🎁",
+            f"You earned ₦{reward_amount:,.2f} bonus because your referred friend completed their first order!",
+            "REFERRAL_BONUS",
+            "/referrals",
+        )
+    except Exception:
+        pass
+    return True, f"Referrer {referrer.id} credited NGN {reward_amount}."
 
 def get_user_referral_summary(user):
     """
