@@ -268,3 +268,37 @@ def test_lookup_commands_require_exact_identifiers(stats_session):
     assert "Send /transaction" in commands.handle_owner_command("/transaction", stats_session)
     assert "No matching customer" in commands.handle_owner_command("/customer unknown", stats_session)
     assert "No matching transaction" in commands.handle_owner_command("/transaction unknown", stats_session)
+
+
+def test_support_queue_and_ticket_lookup_are_read_only(stats_session):
+    ticket = commands.SupportTicket(
+        ticket_code="WAJ-SUP-TEST1",
+        customer_phone="08012345678",
+        service_type="DATA",
+        category="Failed data purchase",
+        description="Customer reports that the data bundle was not received.",
+        status="OPEN",
+    )
+    stats_session.add(ticket)
+    stats_session.commit()
+    queue = commands.handle_owner_command("/tickets", stats_session)
+    detail = commands.handle_owner_command("/ticket WAJ-SUP-TEST1", stats_session)
+    assert "SUPPORT QUEUE — READ ONLY" in queue
+    assert "WAJ-SUP-TEST1" in queue
+    assert "SUPPORT TICKET — READ ONLY" in detail
+    assert "Failed data purchase" in detail
+    assert "not received" in detail
+
+
+def test_audit_report_is_read_only(stats_session):
+    stats_session.add(commands.AdminAuditLog(
+        username="admin",
+        action="provider_settings_viewed",
+        success=True,
+        reason="Viewed provider configuration",
+    ))
+    stats_session.commit()
+    report = commands.handle_owner_command("/audit", stats_session)
+    assert "RECENT ADMIN AUDIT — READ ONLY" in report
+    assert "provider_settings_viewed" in report
+    assert "SUCCESS" in report
