@@ -255,6 +255,8 @@ def _help_message():
         "/tickets — latest support queue\n"
         "/ticket <ticket_code> — inspect one ticket\n"
         "/audit — recent admin audit events\n"
+        "/gateway — active payment gateway and credential configuration\n"
+        "/health — database and integration configuration checks\n"
         "Send a data-plan price screenshot to prepare a price update for approval.\n"
         "/help — show this guide"
     )
