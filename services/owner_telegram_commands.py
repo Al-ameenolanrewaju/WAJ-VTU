@@ -10,7 +10,7 @@ from flask import Blueprint, current_app, request, jsonify
 from sqlalchemy import func
 
 from models import (db, User, Transaction, SupportTicket, AdminAuditLog,
-                    ServiceMarkup, MarketingCampaign, Referral, ReferralReward)
+                    MarketingCampaign, Referral, ReferralReward)
 
 logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
@@ -331,6 +331,11 @@ def _help_message():
         "/audit — recent admin audit events\n"
         "/gateway — active payment gateway and credential configuration\n"
         "/health — database and integration configuration checks\n"
+        "/failures — latest failed transactions\n"
+        "/pending — latest pending transactions\n"
+        "/services — successful service volume overview\n"
+        "/marketing — campaign status overview\n"
+        "/referrals — referral and reward totals\n"
         "Send a data-plan price screenshot to prepare a price update for approval.\n"
         "/help — show this guide"
     )
@@ -376,6 +381,16 @@ def handle_owner_command(text, session):
         return _gateway_report()
     if command == "/health":
         return _system_health_report(session)
+    if command == "/failures":
+        return _transaction_status_report(session, "FAILED")
+    if command == "/pending":
+        return _transaction_status_report(session, "PENDING")
+    if command == "/services":
+        return _service_overview(session)
+    if command == "/marketing":
+        return _marketing_overview(session)
+    if command == "/referrals":
+        return _referral_overview(session)
     if normalized in {"🔎 find customer", "find customer"}:
         return "Send /customer followed by exact phone, email or customer ID."
     if normalized in {"🔍 find transaction", "find transaction"}:
