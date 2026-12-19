@@ -215,7 +215,7 @@ def _gateway_report():
         "Both gateway integrations remain available; existing transactions retain their original provider.",
         "This report checks configuration only, not live gateway API availability.",
     ]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _system_health_report(session):
@@ -235,8 +235,8 @@ def _system_health_report(session):
     ])
     lines = ["WAJ VTU SYSTEM HEALTH — READ ONLY"]
     lines.extend(f"{name}: {status}" for name, status in checks)
-    lines.append("\\nThis is a configuration/database check, not a live provider uptime test.")
-    return "\\n".join(lines)
+    lines.append("\nThis is a configuration/database check, not a live provider uptime test.")
+    return "\n".join(lines)
 
 
 def _help_message():
