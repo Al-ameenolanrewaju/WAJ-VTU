@@ -22,7 +22,8 @@ OWNER_REPLY_KEYBOARD = {
         [{"text": "🗓 Monthly Stats"}, {"text": "📈 All-Time Stats"}],
         [{"text": "👥 Total Users"}, {"text": "🧾 Transactions"}],
         [{"text": "💰 Wallet Overview"}, {"text": "🔎 Find Customer"}],
-        [{"text": "🔍 Find Transaction"}, {"text": "❓ Help & Commands"}],
+        [{"text": "🔍 Find Transaction"}, {"text": "🛠 Gateway Status"}],
+        [{"text": "🩺 System Health"}, {"text": "❓ Help & Commands"}],
     ],
     "resize_keyboard": True,
     "one_time_keyboard": False,
@@ -45,6 +46,10 @@ MENU_COMMANDS = {
     "transactions": "/transactions",
     "💰 wallet overview": "/wallet",
     "wallet overview": "/wallet",
+    "🛠 gateway status": "/gateway",
+    "gateway status": "/gateway",
+    "🩺 system health": "/health",
+    "system health": "/health",
     "❓ help & commands": "/help",
     "help & commands": "/help",
 }
@@ -192,6 +197,46 @@ def _audit_report(session):
     if not rows:
         return 'ADMIN AUDIT — No audit events found.'
     return 'RECENT ADMIN AUDIT — READ ONLY\n' + '\n'.join(f'{x.username} · {x.action} · {"SUCCESS" if x.success else "FAILED"} · {x.created_at.strftime("%d %b %H:%M UTC") if x.created_at else "Unknown"}' for x in rows)
+
+
+
+def _gateway_report():
+    """Report configured payment gateway readiness without exposing credentials."""
+    from wallet_service import get_active_payment_provider
+    active = get_active_payment_provider()
+    paystack = bool(os.getenv("PAYSTACK_SECRET_KEY", "").strip())
+    flutterwave = bool(os.getenv("FLW_SECRET_KEY", "").strip())
+    lines = [
+        "PAYMENT GATEWAY STATUS — READ ONLY",
+        f"Active for new deposits: {active.title()}",
+        f"Paystack credentials: {'Configured' if paystack else 'Missing'}",
+        f"Flutterwave credentials: {'Configured' if flutterwave else 'Missing'}",
+        "",
+        "Both gateway integrations remain available; existing transactions retain their original provider.",
+        "This report checks configuration only, not live gateway API availability.",
+    ]
+    return "\\n".join(lines)
+
+
+def _system_health_report(session):
+    """Check local application configuration and database query availability only."""
+    checks = []
+    try:
+        session.query(func.count(User.id)).scalar()
+        checks.append(("Database read", "OK"))
+    except Exception:
+        session.rollback()
+        checks.append(("Database read", "FAILED"))
+    checks.extend([
+        ("WhatsApp Cloud API", "Configured" if os.getenv("META_API_TOKEN", "").strip() and os.getenv("META_PHONE_NUMBER_ID", "").strip() else "Missing configuration"),
+        ("Telegram bot", "Configured" if os.getenv("TELEGRAM_BOT_TOKEN", "").strip() else "Missing configuration"),
+        ("Paystack", "Configured" if os.getenv("PAYSTACK_SECRET_KEY", "").strip() else "Missing configuration"),
+        ("Flutterwave", "Configured" if os.getenv("FLW_SECRET_KEY", "").strip() else "Missing configuration"),
+    ])
+    lines = ["WAJ VTU SYSTEM HEALTH — READ ONLY"]
+    lines.extend(f"{name}: {status}" for name, status in checks)
+    lines.append("\\nThis is a configuration/database check, not a live provider uptime test.")
+    return "\\n".join(lines)
 
 
 def _help_message():
