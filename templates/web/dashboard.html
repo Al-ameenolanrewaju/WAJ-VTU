@@ -43,6 +43,19 @@
     {% endif %}
   {% endwith %}
 
+  {% if transactions_paused %}
+  <section class="dash-section" role="alert" aria-live="polite" style="margin-bottom:20px;">
+    <div style="display:flex;align-items:flex-start;gap:14px;padding:18px 20px;border:1px solid #fbbf24;border-left:5px solid #d97706;border-radius:14px;background:#fffbeb;color:#78350f;box-shadow:0 4px 16px rgba(120,53,15,.06);">
+      <div aria-hidden="true" style="font-size:25px;line-height:1;">⏸️</div>
+      <div>
+        <h2 style="font-size:16px;font-weight:800;margin:0 0 6px;color:#92400e;">VTU transactions are temporarily paused</h2>
+        <p style="font-size:13px;line-height:1.6;margin:0 0 6px;color:#78350f;">You can still log in, check your wallet and fund your account, but new airtime, data, cable TV, electricity, betting and education PIN purchases are unavailable for now.</p>
+        <p style="font-size:13px;line-height:1.6;margin:0;color:#78350f;"><strong>Your wallet balance is safe.</strong> Payment verification, wallet funding and automatic refunds continue to work. Please check back later.</p>
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
   <!-- SECTION 1: WELCOME -->
   <section class="dash-section dash-welcome-section">
     <div class="welcome-box">

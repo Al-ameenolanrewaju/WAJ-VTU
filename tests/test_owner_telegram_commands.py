@@ -375,3 +375,59 @@ def test_service_marketing_and_referral_reports_handle_empty_database(stats_sess
     assert "SERVICE OVERVIEW" in commands.handle_owner_command("/services", stats_session)
     assert "MARKETING OVERVIEW — 0 campaigns" in commands.handle_owner_command("/marketing", stats_session)
     assert "REFERRAL OVERVIEW — 0 referrals" in commands.handle_owner_command("/referrals", stats_session)
+
+
+def test_telegram_transaction_controls_persist_pause_and_resume(stats_session):
+    assert commands._transactions_are_paused(stats_session) is False
+    paused_message = commands._set_transaction_pause(stats_session, True)
+    assert "PAUSED" in paused_message
+    assert commands._transactions_are_paused(stats_session) is True
+
+    setting = stats_session.query(commands.MarketingSetting).filter_by(
+        key="global_transactions_paused"
+    ).one()
+    assert setting.value == "true"
+
+    resumed_message = commands._set_transaction_pause(stats_session, False)
+    assert "RESUMED" in resumed_message
+    assert commands._transactions_are_paused(stats_session) is False
+    assert setting.value == "false"
+
+    audit_actions = [
+        row.action for row in stats_session.query(commands.AdminAuditLog)
+        .order_by(commands.AdminAuditLog.id.asc()).all()
+    ]
+    assert audit_actions == [
+        "global_transactions_paused",
+        "global_transactions_resumed",
+    ]
+    assert "wallet deposits" in paused_message.lower()
+    assert "automatic refunds" in resumed_message.lower()
+
+
+def test_telegram_transaction_controls_require_confirmation_and_are_in_keyboard():
+    pause_prompt, pause_markup = commands._transaction_control_prompt("pause")
+    resume_prompt, resume_markup = commands._transaction_control_prompt("resume")
+
+    assert "PAUSE all new VTU purchases" in pause_prompt
+    assert "RESUME all VTU purchases" in resume_prompt
+    assert pause_markup["inline_keyboard"][0][0]["callback_data"] == "transactions:pause:confirm"
+    assert resume_markup["inline_keyboard"][0][0]["callback_data"] == "transactions:resume:confirm"
+    assert pause_markup["inline_keyboard"][0][1]["callback_data"] == "transactions:cancel"
+
+    keyboard_text = {
+        button["text"]
+        for row in commands.OWNER_REPLY_KEYBOARD["keyboard"]
+        for button in row
+    }
+    assert {"⏸ Pause All Transactions", "▶️ Resume Transactions"} <= keyboard_text
+    assert commands.MENU_COMMANDS["⏸ pause all transactions"] == "/pause_transactions"
+    assert commands.MENU_COMMANDS["▶️ resume transactions"] == "/resume_transactions"
+
+
+def test_telegram_transaction_status_command_reports_current_state(stats_session):
+    assert "ACTIVE" in commands.handle_owner_command("/transaction_status", stats_session)
+    commands._set_transaction_pause(stats_session, True)
+    report = commands.handle_owner_command("/transaction_status", stats_session)
+    assert "PAUSED" in report
+    assert "Wallet deposits" in report

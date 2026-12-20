@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 
 from flask import Blueprint, render_template, request, redirect, url_for, flash, session, send_file, jsonify
 
-from models import db, Transaction, SavedService, User, SupportTicket
+from models import db, Transaction, SavedService, User, SupportTicket, MarketingSetting
 from auth import login_required, current_user
 from chat_agent import execute_tool
 from flask import current_app as app  # Use current_app to avoid circular imports
@@ -356,6 +356,11 @@ def dashboard():
     from app import generate_whatsapp_link_token
 
     user = current_user()
+    pause_setting = MarketingSetting.query.filter_by(key="global_transactions_paused").first()
+    transactions_paused = bool(
+        pause_setting
+        and str(pause_setting.value).strip().lower() in {"1", "true", "yes", "on"}
+    )
     recent = (
         Transaction.query.filter_by(user_id=user.id)
         .order_by(Transaction.created_at.desc())
@@ -409,6 +414,7 @@ def dashboard():
         purchase_receipt=session.pop("purchase_receipt", None),
         referral=referral_summary,
         today_deal=today_deal,
+        transactions_paused=transactions_paused,
     )
 
 

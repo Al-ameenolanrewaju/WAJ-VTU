@@ -10,7 +10,7 @@ from flask import Blueprint, current_app, request, jsonify
 from sqlalchemy import func
 
 from models import (db, User, Transaction, SupportTicket, AdminAuditLog,
-                    MarketingCampaign, Referral, ReferralReward)
+                    MarketingCampaign, Referral, ReferralReward, MarketingSetting)
 
 logger = logging.getLogger("waj.owner_telegram.commands")
 owner_telegram_commands_bp = Blueprint("owner_telegram_commands", __name__)
@@ -28,6 +28,7 @@ OWNER_REPLY_KEYBOARD = {
         [{"text": "📋 Admin Audit"}, {"text": "🚨 Failed Transactions"}],
         [{"text": "⏳ Pending Transactions"}, {"text": "🧩 Service Overview"}],
         [{"text": "📣 Marketing Overview"}, {"text": "🤝 Referral Overview"}],
+        [{"text": "⏸ Pause All Transactions"}, {"text": "▶️ Resume Transactions"}],
         [{"text": "❓ Help & Commands"}],
     ],
     "resize_keyboard": True,
@@ -69,6 +70,10 @@ MENU_COMMANDS = {
     "marketing overview": "/marketing",
     "🤝 referral overview": "/referrals",
     "referral overview": "/referrals",
+    "⏸ pause all transactions": "/pause_transactions",
+    "pause all transactions": "/pause_transactions",
+    "▶️ resume transactions": "/resume_transactions",
+    "resume transactions": "/resume_transactions",
     "❓ help & commands": "/help",
     "help & commands": "/help",
 }
@@ -327,6 +332,44 @@ def _system_health_report(session):
     return "\n".join(lines)
 
 
+def _transactions_are_paused(session):
+    setting = session.query(MarketingSetting).filter_by(key="global_transactions_paused").first()
+    return bool(setting and str(setting.value).strip().lower() in {"1", "true", "yes", "on"})
+
+
+def _transaction_control_prompt(action):
+    paused = action == "pause"
+    label = "PAUSE all new VTU purchases" if paused else "RESUME all VTU purchases"
+    callback = "transactions:pause:confirm" if paused else "transactions:resume:confirm"
+    return (
+        f"⚠️ Confirm: {label}?\n\nWallet deposits, payment callbacks, automatic refunds and reconciliation remain available.",
+        {"inline_keyboard": [[
+            {"text": "Confirm", "callback_data": callback},
+            {"text": "Cancel", "callback_data": "transactions:cancel"},
+        ]]},
+    )
+
+
+def _set_transaction_pause(session, paused):
+    setting = session.query(MarketingSetting).filter_by(key="global_transactions_paused").first()
+    if setting is None:
+        setting = MarketingSetting(key="global_transactions_paused", value="true" if paused else "false")
+        session.add(setting)
+    else:
+        setting.value = "true" if paused else "false"
+    session.add(AdminAuditLog(
+        username="telegram_owner",
+        action="global_transactions_paused" if paused else "global_transactions_resumed",
+        success=True,
+        reason="Changed through owner-only Telegram control; wallet deposits and refunds remain enabled.",
+    ))
+    session.commit()
+    return (
+        "⏸ ALL VTU PURCHASES ARE NOW PAUSED."
+        if paused else "▶️ ALL VTU PURCHASES HAVE BEEN RESUMED."
+    ) + "\n\nWallet deposits, payment callbacks, automatic refunds and reconciliation remain enabled."
+
+
 def _help_message():
     return (
         "🤖 WAJ VTU OWNER DASHBOARD\n\n"
@@ -350,6 +393,9 @@ def _help_message():
         "/services — successful service volume overview\n"
         "/marketing — campaign status overview\n"
         "/referrals — referral and reward totals\n"
+        "/pause_transactions — pause all VTU purchases (confirmation required)\n"
+        "/resume_transactions — resume all VTU purchases (confirmation required)\n"
+        "/transaction_status — check global purchase status\n"
         "Send a data-plan price screenshot to prepare a price update for approval.\n"
         "/help — show this guide"
     )
@@ -405,6 +451,9 @@ def handle_owner_command(text, session):
         return _marketing_overview(session)
     if command == "/referrals":
         return _referral_overview(session)
+    if command == "/transaction_status":
+        status = "PAUSED" if _transactions_are_paused(session) else "ACTIVE"
+        return f"GLOBAL TRANSACTION STATUS: {status}\\nWallet deposits and automatic refunds remain enabled."
     if normalized in {"🔎 find customer", "find customer"}:
         return "Send /customer followed by exact phone, email or customer ID."
     if normalized in {"🔍 find transaction", "find transaction"}:
@@ -471,7 +520,13 @@ def telegram_webhook():
         callback_id = callback.get("id")
         action = callback.get("data", "")
         try:
-            if action == "price_update:approve":
+            if action == "transactions:cancel":
+                reply = "Transaction control cancelled. No setting was changed."
+            elif action == "transactions:pause:confirm":
+                reply = _set_transaction_pause(db.session, True)
+            elif action == "transactions:resume:confirm":
+                reply = _set_transaction_pause(db.session, False)
+            elif action == "price_update:approve":
                 from services.telegram_screenshot_pricing import apply_pending_price_update
                 reply = apply_pending_price_update()
             elif action == "price_update:cancel":
@@ -543,8 +598,16 @@ def telegram_webhook():
                     reply_markup=manual_adjustment_keyboard() if has_adjustment_preview else None,
                 )
                 return jsonify({"ok": True}), 200
-            reply = handle_owner_command(text, db.session)
-            _send_reply(chat_id, reply)
+            normalized = text.strip().lower()
+            if normalized in {"/pause_transactions", "⏸ pause all transactions", "pause all transactions"}:
+                prompt, markup = _transaction_control_prompt("pause")
+                _send_reply(chat_id, prompt, reply_markup=markup)
+            elif normalized in {"/resume_transactions", "▶️ resume transactions", "resume transactions"}:
+                prompt, markup = _transaction_control_prompt("resume")
+                _send_reply(chat_id, prompt, reply_markup=markup)
+            else:
+                reply = handle_owner_command(text, db.session)
+                _send_reply(chat_id, reply)
         except Exception:
             db.session.rollback()
             current_app.logger.exception("Owner Telegram stats command failed")

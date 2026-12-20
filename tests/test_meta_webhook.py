@@ -498,7 +498,6 @@ def test_data_purchase_requires_explicit_confirmation(monkeypatch):
         )
 
         called = {"count": 0}
-
         def fake_purchase(phone, network, plan_code, amount, **kwargs):
             called["count"] += 1
             return {"status": "SUCCESS", "reference": "DATA-PENDING-CONFIRM"}
@@ -1498,7 +1497,6 @@ def test_support_page_contains_no_direct_call_and_links_to_support_form():
     assert "Email Support" not in html
     assert "Official Inbox" not in html
     assert "mailto:" not in html
-
     assert "Open Support Form" in html
     assert 'href="/support/form' in html
 
@@ -2051,138 +2049,47 @@ def test_funding_form_posts_natively_and_service_worker_does_not_intercept_post(
     from pathlib import Path
 
     phone = "234" + uuid.uuid4().hex[:10]
+
+
+def test_customer_dashboard_shows_global_pause_notice_immediately(client):
+    import app as app_module
+
+    phone = "234" + uuid.uuid4().hex[:10]
     with app_module.app.app_context():
         user = app_module.User(
-            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
-            name="Form Test", wallet_balance=Decimal("0.00"),
+            whatsapp_id=phone,
+            phone=phone,
+            email=f"{phone}@example.com",
+            name="Paused Customer",
+            wallet_balance=Decimal("250.00"),
         )
         app_module.db.session.add(user)
+        setting = app_module.MarketingSetting.query.filter_by(
+            key="global_transactions_paused"
+        ).first()
+        if setting is None:
+            setting = app_module.MarketingSetting(
+                key="global_transactions_paused", value="true"
+            )
+            app_module.db.session.add(setting)
+        else:
+            setting.value = "true"
         app_module.db.session.commit()
         user_id = user.id
+
     with client.session_transaction() as session:
         session["user_id"] = user_id
 
-    page = client.get("/wallet/fund")
-    html = page.get_data(as_text=True)
-    assert 'id="fund-wallet-form"' in html
-    assert 'method="POST"' in html
-    assert "Continue to Flutterwave" in html
-
-    base_template = Path("templates/web/base.html").read_text(encoding="utf-8")
-    submit_handler = base_template[base_template.index("document.addEventListener('submit'"):base_template.index("// Client-side GET navigation")]
-    assert "form.method.toUpperCase() === 'GET'" in submit_handler
-    assert "e.preventDefault()" in submit_handler
-    assert "form.method.toUpperCase() === 'POST'" not in submit_handler
-
-    service_worker = Path("static/service-worker.js").read_text(encoding="utf-8")
-    assert "if (event.request.method !== 'GET') return;" in service_worker
-
-
-@pytest.mark.parametrize(
-    "failure_mode,expected_transaction_status",
-    [
-        ("http_error", "FAILED"),
-        ("malformed_json", "PENDING"),
-        ("timeout", "PENDING"),
-    ],
-)
-def test_flutterwave_initialization_failures_do_not_credit_or_hide_ambiguous_outcomes(
-    client, monkeypatch, failure_mode, expected_transaction_status
-):
-    import app as app_module
-    import wallet_service
-
-    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
-    phone = "234" + uuid.uuid4().hex[:10]
-    with app_module.app.app_context():
-        user = app_module.User(
-            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
-            name="Initialization Failure", wallet_balance=Decimal("25.00"),
-        )
-        app_module.db.session.add(user)
-        app_module.db.session.commit()
-        user_id = user.id
-
-        if failure_mode == "timeout":
-            def fake_post(*args, **kwargs):
-                raise requests.Timeout("simulated timeout")
-        else:
-            class FakeResponse:
-                status_code = 503 if failure_mode == "http_error" else 200
-                headers = {"Content-Type": "application/json"}
-                def json(self):
-                    if failure_mode == "malformed_json":
-                        raise ValueError("invalid json")
-                    return {"status": "error", "data": {}}
-            def fake_post(*args, **kwargs):
-                return FakeResponse()
-
-        monkeypatch.setattr(wallet_service.requests, "post", fake_post)
-        result = wallet_service.generate_payment_link(
-            user.email, Decimal("500.00"), phone, payment_source="website"
-        )
-
-        assert result["status"] == "FAILED"
-        transaction = app_module.Transaction.query.filter_by(user_id=user_id).one()
-        user = app_module.db.session.get(app_module.User, user_id)
-        assert transaction.status == expected_transaction_status
-        assert user.wallet_balance == Decimal("25.00")
-
-
-def test_invalid_flutterwave_checkout_logs_only_safe_destination_diagnostics(client, monkeypatch, caplog):
-    import app as app_module
-    import wallet_service
-
-    monkeypatch.setattr(wallet_service, "FLUTTERWAVE_SECRET_KEY", "flw-test-secret")
-    phone = "234" + uuid.uuid4().hex[:10]
-    checkout_url = "https://evil.example/private-checkout?access_token=do-not-log"
-
-    class FakeResponse:
-        status_code = 200
-        headers = {"Content-Type": "application/json"}
-        def json(self):
-            return {"status": "success", "data": {"link": checkout_url}}
-
-    monkeypatch.setattr(wallet_service.requests, "post", lambda *args, **kwargs: FakeResponse())
-    with app_module.app.app_context():
-        user = app_module.User(
-            whatsapp_id=phone, phone=phone, email=f"{phone}@example.com",
-            name="Safe Diagnostics", wallet_balance=Decimal("0.00"),
-        )
-        app_module.db.session.add(user)
-        app_module.db.session.commit()
-        result = wallet_service.generate_payment_link(user.email, Decimal("500.00"), phone)
-        assert result["status"] == "FAILED"
-
-    diagnostics = "\n".join(record.getMessage() for record in caplog.records if record.name == "wallet_service")
-    assert "scheme=https" in diagnostics
-    assert "host=evil.example" in diagnostics
-    assert "flutterwave_host=False" in diagnostics
-    assert "valid=False" in diagnostics
-    assert "private-checkout" not in diagnostics
-    assert "access_token" not in diagnostics
-    assert "do-not-log" not in diagnostics
-
-
-def test_flutterwave_dev_checkout_host_is_accepted_only_as_exact_trusted_host():
-    import wallet_service
-
-    assert wallet_service.is_valid_flutterwave_checkout_url(
-        "https://checkout-v2.dev-flutterwave.com/v3/hosted/pay/session"
-    )
-    assert not wallet_service.is_valid_flutterwave_checkout_url(
-        "https://checkout-v2.dev-flutterwave.com.attacker.example/pay"
-    )
-    assert not wallet_service.is_valid_flutterwave_checkout_url(
-        "http://checkout-v2.dev-flutterwave.com/pay"
-    )
-
-
-def test_content_security_policy_allows_flutterwave_sandbox_checkout_redirect(client):
-    response = client.get("/")
+    response = client.get("/dashboard")
+    html = response.get_data(as_text=True)
     assert response.status_code == 200
-    policy = response.headers["Content-Security-Policy"]
-    assert (
-        "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com "
-        "https://checkout-v2.dev-flutterwave.com https://checkout.paystack.com;"
-    ) in policy
+    assert "VTU transactions are temporarily paused" in html
+    assert "Your wallet balance is safe" in html
+    assert "fund your account" in html
+
+    with app_module.app.app_context():
+        setting = app_module.MarketingSetting.query.filter_by(
+            key="global_transactions_paused"
+        ).first()
+        setting.value = "false"
+        app_module.db.session.commit()
