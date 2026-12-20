@@ -2780,6 +2780,9 @@ ADMIN_BASE_TEMPLATE = """
                     <a href="/admin/settings" class="sidebar-link {{ 'active' if active_page == 'settings' else '' }}">
                         <span class="sidebar-icon">⚙️</span> Default Markups &amp; Tasks
                     </a>
+                    <a href="/admin/transaction-control" class="sidebar-link {{ 'active' if active_page == 'transaction_control' else '' }}">
+                        <span class="sidebar-icon">⏯️</span> Transaction Control
+                    </a>
                     <a href="/admin/security" class="sidebar-link {{ 'active' if active_page == 'security' else '' }}">
                         <span class="sidebar-icon">🔐</span> Audit Logs
                     </a>
@@ -4493,6 +4496,64 @@ def admin_security():
     </table>
     """
     return render_template_string(ADMIN_BASE_TEMPLATE, body_content=content, active_page="security")
+
+
+@app.route("/admin/transaction-control", methods=["GET", "POST"])
+def admin_transaction_control():
+    auth_error = require_admin_auth()
+    if auth_error:
+        return auth_error
+
+    setting_key = "global_transactions_paused"
+    setting = MarketingSetting.query.filter_by(key=setting_key).first()
+    paused = bool(setting and str(setting.value).strip().lower() in {"1", "true", "yes", "on"})
+
+    if request.method == "POST":
+        validate_csrf_token()
+        action = (request.form.get("action") or "").strip().lower()
+        if action not in {"pause", "resume"}:
+            abort(400)
+        paused = action == "pause"
+        if setting is None:
+            setting = MarketingSetting(key=setting_key, value="true" if paused else "false")
+            db.session.add(setting)
+        else:
+            setting.value = "true" if paused else "false"
+        db.session.commit()
+        record_admin_audit(
+            ADMIN_USERNAME or "unknown",
+            "global_transactions_paused" if paused else "global_transactions_resumed",
+            True,
+            "Wallet deposits, payment callbacks, refunds and reconciliation remain enabled."
+        )
+        return redirect(url_for("admin_transaction_control"))
+
+    csrf_token = get_csrf_token()
+    if paused:
+        status_html = '<div style="padding:16px;border-radius:12px;background:#fff1f2;color:#9f1239;font-weight:700;">⏸ All VTU purchases are PAUSED.</div>'
+        action_html = f'<button type="submit" name="action" value="resume" style="background:#15803d;">Resume All Transactions</button>'
+    else:
+        status_html = '<div style="padding:16px;border-radius:12px;background:#ecfdf5;color:#166534;font-weight:700;">✓ All VTU purchases are ACTIVE.</div>'
+        action_html = f'<button type="submit" name="action" value="pause" style="background:#b91c1c;">Pause All Transactions</button>'
+
+    content = f"""
+    <h2 style="margin-bottom:12px;">Global Transaction Control</h2>
+    <p style="color:var(--text-muted,#64748b);margin-bottom:18px;">
+        Pause or resume customer purchases across the website and WhatsApp from one control.
+    </p>
+    {status_html}
+    <div style="margin:18px 0;padding:16px;border:1px solid var(--border-color,#e2e8f0);border-radius:12px;">
+        <h3 style="margin:0 0 10px;">Affected services</h3>
+        <p>Airtime · Data · Cable TV · Electricity · Betting · Education PINs</p>
+        <h3 style="margin:18px 0 8px;">Not affected</h3>
+        <p>Wallet deposits, Paystack/Flutterwave callbacks, wallet funding reconciliation, automatic refunds, wallet balances, transaction history and admin access.</p>
+    </div>
+    <form method="POST" action="/admin/transaction-control" onsubmit="return confirm('{ 'Pause all new purchases?' if not paused else 'Resume all purchases?' }');">
+        <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
+        {action_html}
+    </form>
+    """
+    return render_template_string(ADMIN_BASE_TEMPLATE, body_content=content, active_page="transaction_control")
 
 
 @app.route("/admin/settings", methods=["GET", "POST"])
