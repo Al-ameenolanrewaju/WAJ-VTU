@@ -996,7 +996,8 @@ def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatc
     assert second.get_json()["duplicate"] is True
     with app_module.app.app_context():
         refreshed = app_module.db.session.get(app_module.User, user_id)
-        assert refreshed.wallet_balance == Decimal("200.00")        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_TEST_1001").first()
+        assert refreshed.wallet_balance == Decimal("200.00")
+        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_TEST_1001").first()
         assert tx.status == "SUCCESS"
         assert tx.meta_data["credited"] is True
 
