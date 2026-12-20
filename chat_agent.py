@@ -506,8 +506,33 @@ def execute_tool(app, db, user, provider_phone, name, kwargs):
         fetch_education_packages
     )
     from app import get_markup, settle_transaction, resolve_plan_price, get_plan_overrides_map
-    from models import Transaction, ScheduledTask
-    
+    from models import Transaction, ScheduledTask, MarketingSetting
+
+    # Shared execution guard for website checkout and WhatsApp purchases.
+    # Wallet funding, payment callbacks, refunds and reconciliation are excluded.
+    purchase_tools = {
+        "buy_airtime", "buy_data", "buy_cable",
+        "pay_electricity", "buy_betting", "buy_education_pin",
+    }
+    if name in purchase_tools:
+        pause_setting = MarketingSetting.query.filter_by(
+            key="global_transactions_paused"
+        ).first()
+        is_paused = bool(
+            pause_setting
+            and str(pause_setting.value).strip().lower() in {"1", "true", "yes", "on"}
+        )
+        if is_paused:
+            return {
+                "status": "error",
+                "code": "TRANSACTIONS_PAUSED",
+                "message": (
+                    "Purchases are temporarily paused by WAJ VTU. "
+                    "Your wallet balance is safe. You can still deposit funds, "
+                    "and automatic refunds and payment verification remain available. "
+                    "Please try your purchase again later."
+                ),
+            }
 
     if name == "send_receipt_email":
         reference = kwargs.get("reference")
