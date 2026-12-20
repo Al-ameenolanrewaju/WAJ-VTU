@@ -2186,3 +2186,73 @@ def test_content_security_policy_allows_flutterwave_sandbox_checkout_redirect(cl
         "form-action 'self' https://wajvtu.com.ng https://checkout.flutterwave.com "
         "https://checkout-v2.dev-flutterwave.com https://checkout.paystack.com;"
     ) in policy
+
+
+
+def test_global_transaction_pause_blocks_purchases_but_not_wallet_deposits(client, monkeypatch):
+    import app as app_module
+    import chat_agent
+    import wallet_service
+
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id="pause-control-user",
+            phone="2348000000099",
+            name="Pause Control",
+            email="pause-control@example.com",
+            wallet_balance=Decimal("500.00"),
+        )
+        app_module.db.session.add(user)
+        app_module.db.session.add(
+            app_module.MarketingSetting(key="global_transactions_paused", value="true")
+        )
+        app_module.db.session.commit()
+
+        blocked = chat_agent.execute_tool(
+            app_module.app, app_module.db, user, user.phone,
+            "buy_airtime", {"network": "MTN", "phone": user.phone, "amount": 100}
+        )
+        assert blocked["status"] == "error"
+        assert blocked["code"] == "TRANSACTIONS_PAUSED"
+        assert user.wallet_balance == Decimal("500.00")
+
+        monkeypatch.setattr(
+            wallet_service,
+            "generate_payment_link",
+            lambda *args, **kwargs: {
+                "status": "SUCCESS",
+                "payment_url": "https://payments.example.test/fund",
+            },
+        )
+        deposit = chat_agent.execute_tool(
+            app_module.app, app_module.db, user, user.phone,
+            "get_funding_account", {"amount": "100"}
+        )
+        assert deposit["status"] == "success"
+        assert deposit["payment_url"].endswith("/fund")
+
+
+def test_transaction_control_page_is_available_to_admin(client):
+    import app as app_module
+
+    app_module.ADMIN_EMAIL = "transaction-control-admin@example.com"
+    with app_module.app.app_context():
+        admin = app_module.User(
+            whatsapp_id="transaction-control-admin",
+            phone="2348000000088",
+            name="Transaction Control Admin",
+            email=app_module.ADMIN_EMAIL,
+        )
+        app_module.db.session.add(admin)
+        app_module.db.session.commit()
+        admin_id = admin.id
+
+    with client.session_transaction() as session:
+        session["user_id"] = admin_id
+
+    response = client.get("/admin/transaction-control")
+    assert response.status_code == 200
+    page = response.get_data(as_text=True)
+    assert "Global Transaction Control" in page
+    assert "Pause All Transactions" in page
+    assert "Wallet deposits" in page
