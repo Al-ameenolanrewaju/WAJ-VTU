@@ -498,7 +498,6 @@ def test_data_purchase_requires_explicit_confirmation(monkeypatch):
         )
 
         called = {"count": 0}
-
         def fake_purchase(phone, network, plan_code, amount, **kwargs):
             called["count"] += 1
             return {"status": "SUCCESS", "reference": "DATA-PENDING-CONFIRM"}
@@ -997,8 +996,7 @@ def test_flutterwave_webhook_verifies_and_credits_wallet_once(client, monkeypatc
     assert second.get_json()["duplicate"] is True
     with app_module.app.app_context():
         refreshed = app_module.db.session.get(app_module.User, user_id)
-        assert refreshed.wallet_balance == Decimal("200.00")
-        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_TEST_1001").first()
+        assert refreshed.wallet_balance == Decimal("200.00")        tx = app_module.Transaction.query.filter_by(reference="WAJ_FLW_TEST_1001").first()
         assert tx.status == "SUCCESS"
         assert tx.meta_data["credited"] is True
 
@@ -1498,7 +1496,6 @@ def test_support_page_contains_no_direct_call_and_links_to_support_form():
     assert "Email Support" not in html
     assert "Official Inbox" not in html
     assert "mailto:" not in html
-
     assert "Open Support Form" in html
     assert 'href="/support/form' in html
 
@@ -1997,8 +1994,7 @@ def test_flutterwave_initialization_requires_valid_hosted_checkout_url(client, m
     "https://subdomain.flutterwave.com/pay",
     "https://checkout-v2.dev-flutterwave.com/session/token",
 ])
-def test_wallet_funding_returns_303_to_flutterwave_checkout(client, monkeypatch, checkout_url):
-    import app as app_module
+def test_wallet_funding_returns_303_to_flutterwave_checkout(client, monkeypatch, checkout_url):    import app as app_module
     import web as web_module
 
     phone = "234" + uuid.uuid4().hex[:10]
@@ -2237,6 +2233,19 @@ def test_transaction_control_page_is_available_to_admin(client):
 
     app_module.ADMIN_EMAIL = "transaction-control-admin@example.com"
     with app_module.app.app_context():
+        # This test checks page access, not the current pause state. Reset the
+        # shared setting so earlier tests cannot make the expected button vary.
+        setting = app_module.MarketingSetting.query.filter_by(
+            key="global_transactions_paused"
+        ).first()
+        if setting is None:
+            setting = app_module.MarketingSetting(
+                key="global_transactions_paused", value="false"
+            )
+            app_module.db.session.add(setting)
+        else:
+            setting.value = "false"
+
         admin = app_module.User(
             whatsapp_id="transaction-control-admin",
             phone="2348000000088",
