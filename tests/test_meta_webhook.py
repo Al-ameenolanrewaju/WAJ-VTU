@@ -2049,3 +2049,47 @@ def test_funding_form_posts_natively_and_service_worker_does_not_intercept_post(
     from pathlib import Path
 
     phone = "234" + uuid.uuid4().hex[:10]
+
+
+def test_customer_dashboard_shows_global_pause_notice_immediately(client):
+    import app as app_module
+
+    phone = "234" + uuid.uuid4().hex[:10]
+    with app_module.app.app_context():
+        user = app_module.User(
+            whatsapp_id=phone,
+            phone=phone,
+            email=f"{phone}@example.com",
+            name="Paused Customer",
+            wallet_balance=Decimal("250.00"),
+        )
+        app_module.db.session.add(user)
+        setting = app_module.MarketingSetting.query.filter_by(
+            key="global_transactions_paused"
+        ).first()
+        if setting is None:
+            setting = app_module.MarketingSetting(
+                key="global_transactions_paused", value="true"
+            )
+            app_module.db.session.add(setting)
+        else:
+            setting.value = "true"
+        app_module.db.session.commit()
+        user_id = user.id
+
+    with client.session_transaction() as session:
+        session["user_id"] = user_id
+
+    response = client.get("/dashboard")
+    html = response.get_data(as_text=True)
+    assert response.status_code == 200
+    assert "VTU transactions are temporarily paused" in html
+    assert "Your wallet balance is safe" in html
+    assert "fund your account" in html
+
+    with app_module.app.app_context():
+        setting = app_module.MarketingSetting.query.filter_by(
+            key="global_transactions_paused"
+        ).first()
+        setting.value = "false"
+        app_module.db.session.commit()
