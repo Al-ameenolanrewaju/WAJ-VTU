@@ -455,9 +455,9 @@ def buy_data():
     from app import get_markup, resolve_plan_price, get_plan_overrides_map, get_markups_map
 
     if request.method == "GET":
-        network = request.args.get("network", "MTN").upper()
-        if network not in ("MTN", "AIRTEL", "GLO", "9MOBILE"):
-            network = "MTN"
+        network = (request.args.get("network") or "").upper()
+        if network and network not in ("MTN", "AIRTEL", "GLO", "9MOBILE"):
+            network = ""
         phone_prefill = (request.args.get("phone") or "").strip()
         all_plans = {}
         overrides_map = get_plan_overrides_map()
@@ -493,6 +493,10 @@ def buy_data():
     plan_code = request.form.get("plan_code", "")
     bypass = (request.form.get("bypass") or "").strip() or None
     ported_number = (request.form.get("ported_number") or "").strip() or None
+    if network not in ("MTN", "AIRTEL", "GLO", "9MOBILE"):
+        flash("Choose a network before purchasing data.", "error")
+        return redirect(url_for("web.buy_data"))
+
     selected_plan = next(
         (plan for plan in fetch_data_variations(network)
          if str(plan.get("variation_code")) == plan_code),
@@ -542,8 +546,12 @@ def airtime_page():
 @login_required
 def buy_airtime():
     user = current_user()
+    network = (request.form.get("network") or "").upper()
+    if network not in ("MTN", "AIRTEL", "GLO", "9MOBILE"):
+        flash("Choose a network before purchasing airtime.", "error")
+        return redirect(url_for("web.airtime_page"))
     payload = {
-        "network": request.form.get("network"),
+        "network": network,
         "amount": request.form.get("amount"),
         "phone": request.form.get("phone") or user.phone,
         "confirm": True,
@@ -566,11 +574,13 @@ def cable_page():
     from app import get_markup, resolve_plan_price, get_plan_overrides_map, get_markups_map
 
     if request.method == "GET":
-        provider = request.args.get("provider", "DSTV")
+        provider = (request.args.get("provider") or "").upper()
+        if provider not in ("DSTV", "GOTV", "STARTIMES"):
+            provider = ""
         cable_plans = []
         overrides_map = get_plan_overrides_map("CABLE")
         markups_map = get_markups_map()
-        for plan in fetch_cable_plans(provider):
+        for plan in (fetch_cable_plans(provider) if provider else []):
             base_amount = Decimal(str(plan.get("amount", "0")))
             p_code = str(plan.get("code"))
             final_amt, effective_cost, is_active, _ = resolve_plan_price("CABLE", p_code, base_amount, overrides_map, markups_map)
@@ -591,7 +601,10 @@ def cable_page():
             saved_services=SavedService.query.filter_by(user_id=user.id, service_type="cable").all(),
         )
 
-    provider = request.form.get("provider", "").upper()
+    provider = (request.form.get("provider") or "").upper()
+    if provider not in ("DSTV", "GOTV", "STARTIMES"):
+        flash("Choose a TV provider before purchasing.", "error")
+        return redirect(url_for("web.cable_page"))
     plan_code = request.form.get("plan_code", "")
     selected_plan = next(
         (plan for plan in fetch_cable_plans(provider) if str(plan.get("code")) == plan_code),
