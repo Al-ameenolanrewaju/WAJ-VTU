@@ -30,7 +30,7 @@
 
     {% if plans %}
     <form method="POST" action="{{ url_for('web.cable_page') }}" id="cable-form">
-      <input type="hidden" name="provider" id="cable-provider-input" value="{{ provider|upper }}">
+      <input type="hidden" name="provider" id="cable-provider-input" value="{{ provider|upper if provider else '' }}">
       <input type="hidden" name="plan_code" id="cable-plan-code" required>
 
       <label for="smartcard-input">Smartcard / IUC Number</label>
