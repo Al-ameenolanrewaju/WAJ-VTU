@@ -455,9 +455,7 @@ def buy_data():
     from app import get_markup, resolve_plan_price, get_plan_overrides_map, get_markups_map
 
     if request.method == "GET":
-        network = ""
-        if network and network not in ("MTN", "AIRTEL", "GLO", "9MOBILE"):
-            network = ""
+        network = ""  # Customer must explicitly choose a network on the purchase page.
         phone_prefill = (request.args.get("phone") or "").strip()
         all_plans = {}
         overrides_map = get_plan_overrides_map()
