@@ -21,10 +21,10 @@
     <form method="POST" action="{{ url_for('web.buy_airtime') }}" id="airtime-form">
       <!-- 1. CARRIER SELECTOR -->
       <label style="margin-bottom: 12px; display: block; font-size: 12px; font-weight: 700; color: #71717a; text-transform: uppercase;">Select Network</label>
-      <input type="hidden" name="network" id="network-input" value="MTN" required>
+      <input type="hidden" name="network" id="network-input" value="" required>
 
       <div class="carrier-picker-row">
-        <button type="button" class="carrier-item active" data-network="MTN" onclick="window.airtimeSelectNetwork('MTN')">
+        <button type="button" class="carrier-item" data-network="MTN" onclick="window.airtimeSelectNetwork('MTN')">
           <div class="carrier-avatar-wrapper">
             <span style="font-family: 'Space Grotesk', sans-serif; font-size: 15px; font-weight: 900; letter-spacing: -0.5px;">MTN</span>
             <span class="carrier-check-badge">{{ icon('check', 10) }}</span>
@@ -131,14 +131,15 @@
 <script>
   (function() {
     var userBalance = {{ user.wallet_balance|float }};
-    var currentNetwork = "{{ request.args.get('network', 'MTN')|upper or 'MTN' }}";
-    if (['MTN', 'AIRTEL', 'GLO', '9MOBILE'].indexOf(currentNetwork) === -1) currentNetwork = 'MTN';
+    var requestedNetwork = "{{ request.args.get('network', '')|upper }}";
+    var currentNetwork = ['MTN', 'AIRTEL', 'GLO', '9MOBILE'].indexOf(requestedNetwork) !== -1 ? requestedNetwork : '';
 
     function formatMoney(val) {
       return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     window.airtimeSelectNetwork = function(net) {
+      if (['MTN', 'AIRTEL', 'GLO', '9MOBILE'].indexOf(net) === -1) return;
       currentNetwork = net;
       var netInput = document.getElementById('network-input');
       if (netInput) netInput.value = net;
@@ -171,7 +172,6 @@
       var badge = document.getElementById('detected-net-badge');
       var badgeText = document.getElementById('detected-net-text');
       if (detected) {
-        window.airtimeSelectNetwork(detected);
         if (badge) badge.style.display = 'inline-flex';
         if (badgeText) badgeText.textContent = 'Auto-detected: ' + detected;
       } else if (badge) {
@@ -236,7 +236,7 @@
     var saveCb = document.getElementById('airtime-save-cb');
     var saveLabel = document.getElementById('airtime-save-label');
 
-    window.airtimeSelectNetwork(currentNetwork);
+    if (currentNetwork) window.airtimeSelectNetwork(currentNetwork);
     if (phoneInput) {
       phoneInput.addEventListener('input', function() { handlePhoneChange(this.value); });
       if (phoneInput.value) handlePhoneChange(phoneInput.value);
@@ -275,6 +275,10 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         var amt = parseFloat(amountInput ? amountInput.value : 0) || 0;
+        if (!currentNetwork) {
+          if (typeof window.wajToast === 'function') window.wajToast('Please choose a network first.', 'error');
+          return;
+        }
         var phoneVal = phoneInput ? phoneInput.value.trim() : '';
         if (amt < 50) {
           if (typeof window.wajToast === 'function') window.wajToast('Minimum airtime amount is ₦50.', 'error');
