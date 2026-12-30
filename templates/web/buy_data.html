@@ -97,6 +97,7 @@
       <!-- 1. SELECT NETWORK -->
       <label for="network-select">Select Network</label>
       <select name="network" id="network-select" required style="font-size: 14px; font-weight: 600;">
+        <option value="" disabled {{ 'selected' if not network else '' }}>Choose a network</option>
         {% for net_code, net_label in [("MTN", "MTN"), ("AIRTEL", "Airtel"), ("GLO", "Glo"), ("9MOBILE", "9mobile")] %}
         <option value="{{ net_code }}" {{ 'selected' if network == net_code else '' }}>{{ net_label }}</option>
         {% endfor %}
@@ -196,7 +197,7 @@
   (function() {
     var userBalance = {{ user.wallet_balance|float }};
     var allPlans = {{ (all_plans or {})|tojson }};
-    var currentNetwork = "{{ network }}";
+    var currentNetwork = "{{ network or '' }}";
     var activeCategory = 'ALL';
     var selectedPlan = null;
 
@@ -317,6 +318,10 @@
       if (!net) return;
       currentNetwork = net;
       if (networkSelect && networkSelect.value !== net) networkSelect.value = net;
+      if (typeSelect) typeSelect.disabled = false;
+      if (planSelect) planSelect.disabled = false;
+      var purchaseButton = document.getElementById('submit-btn');
+      if (purchaseButton) purchaseButton.disabled = false;
       var btnText = document.getElementById('submit-btn-text');
       if (btnText) btnText.textContent = 'Buy ' + net + ' Data Now';
       activeCategory = 'ALL';
@@ -351,9 +356,7 @@
       if (detected) {
         if (badge) badge.style.display = 'inline-flex';
         if (badgeText) badgeText.textContent = 'Auto-detected: ' + detected;
-        if (detected !== currentNetwork && !selectedPlan) {
-          switchNetwork(detected);
-        }
+        // Phone-prefix detection is informational only. Customers must choose the network themselves.
       } else if (badge) {
         badge.style.display = 'none';
       }
@@ -447,9 +450,7 @@
             phoneInput.value = ph;
             handlePhoneInput(ph);
           }
-          if (net && ['MTN', 'AIRTEL', 'GLO', '9MOBILE'].indexOf(net.toUpperCase()) !== -1 && !selectedPlan) {
-            switchNetwork(net.toUpperCase());
-          }
+          // Selecting a saved phone must not silently choose a network.
           savedDrawer.classList.remove('open');
           chooseBtn.setAttribute('aria-expanded', 'false');
         });
@@ -460,6 +461,12 @@
     if (form) {
       form.addEventListener('submit', function(e) {
         if (form.dataset.confirmed === 'true') return;
+        if (!currentNetwork) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (typeof window.wajToast === 'function') window.wajToast('Please choose a network first.', 'error');
+          return;
+        }
         if (!selectedPlan) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -486,8 +493,15 @@
       });
     }
 
-    populateTypeDropdown();
-    populatePlanDropdown();
+    if (currentNetwork) {
+      populateTypeDropdown();
+      populatePlanDropdown();
+    } else {
+      if (typeSelect) typeSelect.disabled = true;
+      if (planSelect) planSelect.disabled = true;
+      var submitBtn = document.getElementById('submit-btn');
+      if (submitBtn) submitBtn.disabled = true;
+    }
   })();
 </script>
 {% endblock %}
