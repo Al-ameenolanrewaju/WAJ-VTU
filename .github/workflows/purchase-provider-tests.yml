@@ -1,0 +1,42 @@
+name: Purchase provider selection tests
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "web.py"
+      - "templates/web/buy_data.html"
+      - "templates/web/buy_airtime.html"
+      - "templates/web/buy_cable.html"
+      - "tests/test_purchase_provider_selection.py"
+      - ".github/workflows/purchase-provider-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  purchase-provider-regression:
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: test-secret
+      META_VERIFY_TOKEN: meta-token
+      ALLOW_DB_MUTATIONS: "true"
+      IS_TESTING: "true"
+      DATABASE_URL: sqlite:///test.db
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Run purchase provider regression tests
+        run: python -m pytest -q tests/test_purchase_provider_selection.py
+      - name: Run full regression suite
+        run: python -m pytest -q
