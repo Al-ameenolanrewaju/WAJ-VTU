@@ -1521,6 +1521,20 @@ def test_support_form_popup_page_renders_and_submits(monkeypatch):
     assert "Official Support &amp; Dispute Form" in html_get or "Official Support & Dispute Form" in html_get
     assert "08012345678" in html_get
     assert "REF_DATA_777" in html_get
+    service_markup = html_get.split('<!-- Service Category Pills -->', 1)[1].split('<!-- Target Recipient -->', 1)[0]
+    assert "checked" not in service_markup
+    assert 'value="DATA" required' in service_markup
+
+    # A customer must choose a service; the transaction reference must not select one.
+    missing_service = client.post("/support/form", json={
+        "phone": "08012345678",
+        "ref": "REF_DATA_777",
+        "recipient": "08012345678",
+        "category": "Debited but value not delivered",
+        "description": "Paid but service not received",
+    })
+    assert missing_service.status_code == 400
+    assert missing_service.get_json()["status"] == "error"
 
     # POST /support/form (AJAX JSON)
     payload = {
