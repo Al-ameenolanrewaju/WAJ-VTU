@@ -230,7 +230,6 @@ def support_form_popup():
     user = current_user()
     searched_ref = (request.args.get("ref") or request.form.get("ref") or "").strip()
     phone = (request.args.get("phone") or request.form.get("phone") or (user.phone if user else "")).strip()
-    service_hint = (request.args.get("service") or request.form.get("service") or "").strip().upper()
 
     if not user and phone:
         clean_phone = phone.replace("+", "").strip()
@@ -242,9 +241,6 @@ def support_form_popup():
     found_tx = None
     if searched_ref:
         found_tx = Transaction.query.filter_by(reference=searched_ref).first()
-        if found_tx and not service_hint:
-            service_hint = (found_tx.type or "").upper()
-
     if request.method == "POST":
         import os
         from datetime import datetime
@@ -252,7 +248,15 @@ def support_form_popup():
 
         data = request.get_json(silent=True) or request.form
         ref = (data.get("ref") or data.get("reference") or "UNKNOWN").strip()
-        service_type = (data.get("service_type") or data.get("service") or "VTU Service").strip().upper()
+        service_type = (data.get("service_type") or data.get("service") or "").strip().upper()
+        allowed_services = {"DATA", "AIRTIME", "ELECTRICITY", "CABLE", "EXAM", "WALLET"}
+        if service_type not in allowed_services:
+            message = "Please select the service related to your request."
+            if request.is_json:
+                return jsonify({"status": "error", "message": message}), 400
+            flash(message, "error")
+            return redirect(url_for("web.support_form_popup", ref=ref, phone=contact_phone))
+
         recipient_target = (data.get("recipient") or data.get("target") or "N/A").strip()
         category = (data.get("category") or data.get("reason") or "Dispute").strip()
         description = (data.get("description") or data.get("issue") or "").strip()
@@ -342,7 +346,6 @@ def support_form_popup():
         user=user,
         phone=phone,
         searched_ref=searched_ref,
-        service_hint=service_hint,
         found_tx=found_tx,
         support_phone="08102314725",
         support_whatsapp_url="https://wa.me/2348102314725",
