@@ -131,8 +131,7 @@
 <script>
   (function() {
     var userBalance = {{ user.wallet_balance|float }};
-    var requestedNetwork = "{{ request.args.get('network', '')|upper }}";
-    var currentNetwork = ['MTN', 'AIRTEL', 'GLO', '9MOBILE'].indexOf(requestedNetwork) !== -1 ? requestedNetwork : '';
+    var currentNetwork = '';
 
     function formatMoney(val) {
       return Number(val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
