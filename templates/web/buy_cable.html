@@ -108,7 +108,7 @@
     </form>
     {% else %}
     <div style="text-align: center; padding: 24px 12px; color: var(--slate);">
-      <p>No {{ provider|upper }} plans are available right now.</p>
+      <p>{% if provider %}No {{ provider|upper }} plans are available right now.{% else %}Choose a TV provider above to view available plans.{% endif %}</p>
     </div>
     {% endif %}
   </div>
