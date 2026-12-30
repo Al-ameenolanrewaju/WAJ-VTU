@@ -466,9 +466,10 @@
           <!-- Service Category Pills -->
           <div class="form-group">
             <label class="form-label">Service Type <span class="req">*</span></label>
+            <p style="color: var(--text-muted); font-size: 12px; margin: -2px 0 8px;">Please choose the service related to your request.</p>
             <div class="service-grid">
               <label class="service-option">
-                <input type="radio" name="service_type" value="DATA" {% if service_hint == 'DATA' or not service_hint %}checked{% endif %}>
+                <input type="radio" name="service_type" value="DATA" required>
                 <div class="service-btn">
                   <span class="icon" style="display: inline-flex;">{{ icon('wifi', 18) }}</span>
                   <span>Data</span>
@@ -476,7 +477,7 @@
               </label>
 
               <label class="service-option">
-                <input type="radio" name="service_type" value="AIRTIME" {% if service_hint == 'AIRTIME' %}checked{% endif %}>
+                <input type="radio" name="service_type" value="AIRTIME">
                 <div class="service-btn">
                   <span class="icon" style="display: inline-flex;">{{ icon('phone', 18) }}</span>
                   <span>Airtime</span>
@@ -484,7 +485,7 @@
               </label>
 
               <label class="service-option">
-                <input type="radio" name="service_type" value="ELECTRICITY" {% if service_hint == 'ELECTRICITY' %}checked{% endif %}>
+                <input type="radio" name="service_type" value="ELECTRICITY">
                 <div class="service-btn">
                   <span class="icon" style="display: inline-flex;">{{ icon('zap', 18) }}</span>
                   <span>Electricity</span>
@@ -492,7 +493,7 @@
               </label>
 
               <label class="service-option">
-                <input type="radio" name="service_type" value="CABLE" {% if service_hint == 'CABLE' %}checked{% endif %}>
+                <input type="radio" name="service_type" value="CABLE">
                 <div class="service-btn">
                   <span class="icon" style="display: inline-flex;">{{ icon('tv', 18) }}</span>
                   <span>Cable TV</span>
@@ -500,7 +501,7 @@
               </label>
 
               <label class="service-option">
-                <input type="radio" name="service_type" value="EXAM" {% if service_hint == 'EXAM' %}checked{% endif %}>
+                <input type="radio" name="service_type" value="EXAM">
                 <div class="service-btn">
                   <span class="icon" style="display: inline-flex;">{{ icon('graduation', 18) }}</span>
                   <span>Exam PIN</span>
@@ -508,7 +509,7 @@
               </label>
 
               <label class="service-option">
-                <input type="radio" name="service_type" value="WALLET" {% if service_hint == 'WALLET' or service_hint == 'DEPOSIT' %}checked{% endif %}>
+                <input type="radio" name="service_type" value="WALLET">
                 <div class="service-btn">
                   <span class="icon" style="display: inline-flex;">{{ icon('card', 18) }}</span>
                   <span>Funding</span>
