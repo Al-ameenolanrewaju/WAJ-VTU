@@ -249,14 +249,6 @@ def support_form_popup():
         data = request.get_json(silent=True) or request.form
         ref = (data.get("ref") or data.get("reference") or "UNKNOWN").strip()
         service_type = (data.get("service_type") or data.get("service") or "").strip().upper()
-        allowed_services = {"DATA", "AIRTIME", "ELECTRICITY", "CABLE", "EXAM", "WALLET"}
-        if service_type not in allowed_services:
-            message = "Please select the service related to your request."
-            if request.is_json:
-                return jsonify({"status": "error", "message": message}), 400
-            flash(message, "error")
-            return redirect(url_for("web.support_form_popup", ref=ref, phone=contact_phone))
-
         recipient_target = (data.get("recipient") or data.get("target") or "N/A").strip()
         category = (data.get("category") or data.get("reason") or "Dispute").strip()
         description = (data.get("description") or data.get("issue") or "").strip()
@@ -267,6 +259,15 @@ def support_form_popup():
                 return jsonify({"status": "error", "message": "Phone number is required."}), 400
             flash("Phone number is required to process dispute.", "error")
             return redirect(url_for("web.support_form_popup", ref=ref, service=service_type))
+
+
+        allowed_services = {"DATA", "AIRTIME", "ELECTRICITY", "CABLE", "EXAM", "WALLET"}
+        if service_type not in allowed_services:
+            message = "Please select the service related to your request."
+            if request.is_json:
+                return jsonify({"status": "error", "message": message}), 400
+            flash(message, "error")
+            return redirect(url_for("web.support_form_popup", ref=ref, phone=contact_phone))
 
         clean_contact = contact_phone.replace("+", "").strip()
         user_record = User.query.filter((User.phone == clean_contact) | (User.whatsapp_id == clean_contact)).first()
