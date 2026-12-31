@@ -506,6 +506,23 @@ def ensure_database_schema():
         if tbl_name not in existing_tables:
             tbl_model.__table__.create(bind=db.engine)
 
+    # Add tiered data-markup columns to existing databases without requiring a destructive migration.
+    if "service_markups" in existing_tables:
+        markup_columns = {column["name"] for column in inspector.get_columns("service_markups")}
+        tier_columns = {
+            "tier_1_pct": "NUMERIC(5, 2) NOT NULL DEFAULT 5.00",
+            "tier_2_pct": "NUMERIC(5, 2) NOT NULL DEFAULT 3.00",
+            "tier_3_pct": "NUMERIC(5, 2) NOT NULL DEFAULT 2.00",
+            "tier_4_pct": "NUMERIC(5, 2) NOT NULL DEFAULT 1.00",
+            "max_markup": "NUMERIC(10, 2) NOT NULL DEFAULT 1000.00",
+        }
+        for column_name, column_type in tier_columns.items():
+            if column_name not in markup_columns:
+                db.session.execute(text(
+                    f'ALTER TABLE "service_markups" ADD COLUMN "{column_name}" {column_type}'
+                ))
+        db.session.commit()
+
     dialect = db.engine.dialect.name
     json_type = "JSONB" if dialect == "postgresql" else "JSON"
     required_columns = {
