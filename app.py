@@ -4606,8 +4606,10 @@ def admin_settings():
             record_admin_audit(ADMIN_USERNAME, "data_markup_update", True, "Tiered data markup and caps updated")
         return redirect(url_for("admin_settings"))
 
-    if request.method == "POST":
+    if request.method == "POST" and request.form.get("pricing_section") == "service_markup":
         for service_type in SERVICE_TYPES:
+            if service_type in ("DATA_MTN", "DATA_AIRTEL", "DATA_GLO", "DATA_9MOBILE"):
+                continue
             raw_value = request.form.get(service_type, "").strip()
             try:
                 markup_amount = Decimal(raw_value)
@@ -4617,13 +4619,20 @@ def admin_settings():
             except (InvalidOperation, ValueError):
                 errors.append(f"{service_type}: enter a non-negative number.")
                 continue
-
             markup = ServiceMarkup.query.filter_by(service_type=service_type).first()
             if markup is None:
                 markup = ServiceMarkup(service_type=service_type)
                 db.session.add(markup)
             markup.markup_amount = markup_amount
+        if errors:
+            db.session.rollback()
+            record_admin_audit(ADMIN_USERNAME, "pricing_update", False, "; ".join(errors[:5]))
+        else:
+            db.session.commit()
+            record_admin_audit(ADMIN_USERNAME, "pricing_update", True, "Other service markups updated")
+        return redirect(url_for("admin_settings"))
 
+    if request.method == "POST" and request.form.get("pricing_section") == "payment_fee":
         payment_tiers = {
             "BELOW_1000": request.form.get("BELOW_1000", "").strip(),
             "1000_TO_20000": request.form.get("1000_TO_20000", "").strip(),
@@ -4638,23 +4647,18 @@ def admin_settings():
             except (InvalidOperation, ValueError):
                 errors.append(f"{label}: enter a non-negative percentage.")
                 continue
-
             tier = PaymentFeeTier.query.filter_by(label=label).first()
             if tier is None:
                 tier = PaymentFeeTier(label=label)
                 db.session.add(tier)
             tier.fee_percentage = fee_pct
-
         if errors:
+            db.session.rollback()
             record_admin_audit(ADMIN_USERNAME, "pricing_update", False, "; ".join(errors[:5]))
         else:
             db.session.commit()
-            try:
-                from services.deal_service import sync_daily_deal_price
-                sync_daily_deal_price()
-            except Exception:
-                pass
-            record_admin_audit(ADMIN_USERNAME, "pricing_update", True, "Service pricing and fee tiers updated")
+            record_admin_audit(ADMIN_USERNAME, "pricing_update", True, "Flutterwave fee tiers updated")
+        return redirect(url_for("admin_settings"))
 
     csrf_token = get_csrf_token()
     markups = {markup.service_type: markup.markup_amount for markup in ServiceMarkup.query.all()}
@@ -4729,6 +4733,7 @@ def admin_settings():
     {error_html}
     <form method="POST" action="/admin/settings">
         <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
+        <input type="hidden" name="pricing_section" value="service_markup">
         <table>
             <thead><tr><th>Service</th><th>Markup (%)</th></tr></thead>
             <tbody>{rows}</tbody>
@@ -4739,6 +4744,7 @@ def admin_settings():
     <h2 style="margin:30px 0 20px;">Flutterwave Fee Tiers</h2>
     <form method="POST" action="/admin/settings">
         <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
+        <input type="hidden" name="pricing_section" value="payment_fee">
         <table>
             <thead><tr><th>Tier</th><th>Fee %</th></tr></thead>
             <tbody>{fee_rows}</tbody>
