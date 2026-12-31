@@ -150,6 +150,12 @@ class ServiceMarkup(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     service_type = db.Column(db.String(20), unique=True, nullable=False, index=True)
     markup_amount = db.Column(db.Numeric(10, 2), default=0.00, nullable=False)
+    # Data-network tier percentages are independently configurable per network.
+    tier_1_pct = db.Column(db.Numeric(5, 2), default=5.00, nullable=False)
+    tier_2_pct = db.Column(db.Numeric(5, 2), default=3.00, nullable=False)
+    tier_3_pct = db.Column(db.Numeric(5, 2), default=2.00, nullable=False)
+    tier_4_pct = db.Column(db.Numeric(5, 2), default=1.00, nullable=False)
+    max_markup = db.Column(db.Numeric(10, 2), default=1000.00, nullable=False)
     updated_at = db.Column(db.DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False)
 
 
