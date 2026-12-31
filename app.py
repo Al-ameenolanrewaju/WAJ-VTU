@@ -3955,7 +3955,7 @@ def admin_pricing():
     else:
         tier_values = {}
         markup_label = f"{default_markup_pct}%"
-        markup_summary = f"{markup_summary}"
+        markup_summary = f"+{default_markup_pct}%"
 
     saved_banner = ""
     if request.args.get("saved"):
@@ -4119,7 +4119,7 @@ def admin_pricing():
             </div>
             <div style="border-left:1px solid #e2e8f0; padding-left:20px;">
                 <span style="font-size:12px; color:#64748b; font-weight:600; text-transform:uppercase;">Markup Added</span>
-                <div style="font-size:18px; font-weight:700; color:#16a34a;">+{default_markup_pct}%</div>
+                <div style="font-size:18px; font-weight:700; color:#16a34a;">{markup_summary}</div>
             </div>
         </div>
 
