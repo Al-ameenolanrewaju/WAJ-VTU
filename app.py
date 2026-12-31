@@ -4583,6 +4583,29 @@ def admin_settings():
         validate_csrf_token()
 
     errors = []
+    if request.method == "POST" and request.form.get("pricing_section") == "data_markup":
+        for service_type in ("DATA_MTN", "DATA_AIRTEL", "DATA_GLO", "DATA_9MOBILE"):
+            markup = ServiceMarkup.query.filter_by(service_type=service_type).first()
+            if markup is None:
+                markup = ServiceMarkup(service_type=service_type)
+                db.session.add(markup)
+            for field in ("tier_1_pct", "tier_2_pct", "tier_3_pct", "tier_4_pct", "max_markup"):
+                raw_value = request.form.get(f"{service_type}_{field}", "").strip()
+                try:
+                    value = Decimal(raw_value)
+                    if not value.is_finite() or value < 0 or (field != "max_markup" and value > 100):
+                        raise ValueError
+                    setattr(markup, field, value.quantize(Decimal("0.01")))
+                except (InvalidOperation, ValueError):
+                    errors.append(f"{service_type} {field}: enter a valid non-negative value.")
+        if errors:
+            db.session.rollback()
+            record_admin_audit(ADMIN_USERNAME, "data_markup_update", False, "; ".join(errors[:5]))
+        else:
+            db.session.commit()
+            record_admin_audit(ADMIN_USERNAME, "data_markup_update", True, "Tiered data markup and caps updated")
+        return redirect(url_for("admin_settings"))
+
     if request.method == "POST":
         for service_type in SERVICE_TYPES:
             raw_value = request.form.get(service_type, "").strip()
@@ -4639,6 +4662,8 @@ def admin_settings():
     error_html = "".join(f"<p style=\"color:#dc2626; margin-bottom:8px;\">{escape(error)}</p>" for error in errors)
     rows = ""
     for service_type in SERVICE_TYPES:
+        if service_type in ("DATA_MTN", "DATA_AIRTEL", "DATA_GLO", "DATA_9MOBILE"):
+            continue
         value = escape(str(markups.get(service_type, Decimal("0.00"))))
         label = escape(service_type)
         rows += f"""
@@ -4672,8 +4697,35 @@ def admin_settings():
         </tr>
         """
 
+    data_network_rows = ""
+    data_markup_map = {row.service_type: row for row in ServiceMarkup.query.all()}
+    for network in ("DATA_MTN", "DATA_AIRTEL", "DATA_GLO", "DATA_9MOBILE"):
+        config = data_markup_map.get(network) or ServiceMarkup(service_type=network)
+        data_network_rows += f"""
+        <tr>
+            <td><b>{escape(network.replace("DATA_", ""))}</b></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_1_pct" value="{escape(str(config.tier_1_pct))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_2_pct" value="{escape(str(config.tier_2_pct))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_3_pct" value="{escape(str(config.tier_3_pct))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_4_pct" value="{escape(str(config.tier_4_pct))}" required></td>
+            <td><input type="number" min="0" step="0.01" name="{network}_max_markup" value="{escape(str(config.max_markup))}" required></td>
+        </tr>
+        """
+
     content = f"""
-    <h2 style="margin-bottom:20px;">Service Markups</h2>
+    <h2 style="margin-bottom:20px;">Data Plan Markup Rules</h2>
+    <p>Rates apply to provider cost: below ₦5,000 · ₦5,000–₦19,999 · ₦20,000–₦49,999 · ₦50,000 and above. The cap is the maximum markup per plan.</p>
+    <form method="POST" action="/admin/settings">
+        <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
+        <input type="hidden" name="pricing_section" value="data_markup">
+        <table>
+            <thead><tr><th>Network</th><th>Below ₦5k %</th><th>₦5k–₦20k %</th><th>₦20k–₦50k %</th><th>₦50k+ %</th><th>Max ₦</th></tr></thead>
+            <tbody>{data_network_rows}</tbody>
+        </table>
+        <button type="submit" style="margin-top:15px;">Save Data Markup Rules</button>
+    </form>
+
+    <h2 style="margin:30px 0 20px;">Other Service Markups</h2>
     {error_html}
     <form method="POST" action="/admin/settings">
         <input type="hidden" name="csrf_token" value="{escape(csrf_token)}">
