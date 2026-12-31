@@ -4188,7 +4188,7 @@ def admin_pricing():
 
         var rawMarkup;
         var isTiered = costInput.dataset.tiered === "true";
-        if (isTiered) {
+        if (isTiered) {{
             var tierPct = effectiveCost < 5000
                 ? (parseFloat(costInput.dataset.tier1) || 0)
                 : effectiveCost < 20000
@@ -4198,9 +4198,9 @@ def admin_pricing():
                         : (parseFloat(costInput.dataset.tier4) || 0);
             var markupCap = parseFloat(costInput.dataset.markupCap) || 0;
             rawMarkup = Math.round(effectiveCost + Math.min(effectiveCost * tierPct / 100, markupCap)) - effectiveCost;
-        } else {
+        }} else {{
             rawMarkup = Math.round(effectiveCost * markupPct / 100);
-        }
+        }}
         var sellingPrice = effectiveCost + rawMarkup;
         var margin = sellingPrice - effectiveCost;
         var pct = effectiveCost > 0 ? ((margin / effectiveCost) * 100).toFixed(1) : "0.0";
