@@ -98,7 +98,7 @@ def resolve_plan_price(
         )
         if not override.is_active:
             return None, effective_cost, False, False
-        default_markup = get_markup(service_type, effective_cost, markups_map=markups_map)
+        default_markup = (get_markup(service_type, effective_cost) if markups_map is None else get_markup(service_type, effective_cost, markups_map=markups_map))
         selling_price = (effective_cost + default_markup).quantize(Decimal("0.01"))
         return (
             selling_price,
@@ -107,6 +107,6 @@ def resolve_plan_price(
             (override.custom_cost is not None and override.custom_cost > 0),
         )
 
-    default_markup = get_markup(service_type, base_api_amount, markups_map=markups_map)
+    default_markup = (get_markup(service_type, base_api_amount) if markups_map is None else get_markup(service_type, base_api_amount, markups_map=markups_map))
     selling_price = (base_api_amount + default_markup).quantize(Decimal("0.01"))
     return selling_price, base_api_amount, True, False
