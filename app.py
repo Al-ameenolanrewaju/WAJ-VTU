@@ -3950,8 +3950,14 @@ def admin_pricing():
             "tier_4_pct": Decimal(str(getattr(markup_setting, "tier_4_pct", Decimal("1.00")) if markup_setting else "1.00")),
             "max_markup": Decimal(str(getattr(markup_setting, "max_markup", Decimal("1000.00")) if markup_setting else "1000.00")),
         }
-        markup_label = "Tiered (5% / 3% / 2% / 1%, capped)"
-        markup_summary = "Tiered · max ₦1,000"
+        markup_label = (
+            f"Tiered ({tier_values['tier_1_pct']:g}% / "
+            f"{tier_values['tier_2_pct']:g}% / "
+            f"{tier_values['tier_3_pct']:g}% / "
+            f"{tier_values['tier_4_pct']:g}%, "
+            f"cap ₦{tier_values['max_markup']:,.2f})"
+        )
+        markup_summary = f"Tiered · max ₦{tier_values['max_markup']:,.2f}"
     else:
         tier_values = {}
         markup_label = f"{default_markup_pct}%"
