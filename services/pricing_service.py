@@ -1,13 +1,19 @@
 """
 Centralized Pricing & Markup Resolution Service for WAJ VTU.
 
-This service calculates customer selling prices by applying:
-1. Custom cost price overrides (from PlanPriceOverride table, configured in /admin/pricing)
-2. Service percentage markup (from ServiceMarkup table, configured in /admin/settings)
-3. Active/disabled plan status validation
+Data networks use independently configurable cost tiers and a per-plan markup cap.
+Other services retain their existing percentage markup behaviour.
 """
 from decimal import Decimal, ROUND_HALF_UP
 from models import ServiceMarkup, PlanPriceOverride
+
+DATA_NETWORKS = {"DATA_MTN", "DATA_AIRTEL", "DATA_GLO", "DATA_9MOBILE"}
+DATA_TIER_LIMITS = (
+    (Decimal("5000.00"), "tier_1_pct"),
+    (Decimal("20000.00"), "tier_2_pct"),
+    (Decimal("50000.00"), "tier_3_pct"),
+    (None, "tier_4_pct"),
+)
 
 
 def get_markups_map() -> dict:
@@ -19,7 +25,7 @@ def get_markups_map() -> dict:
 
 
 def get_markup(service_type: str, base_amount: Decimal = Decimal("0.00"), markups_map: dict = None) -> Decimal:
-    """Calculates the markup naira amount based on service_type percentage."""
+    """Return the rounded markup in naira, applying data tiers and their cap."""
     st = (service_type or "").upper()
     if markups_map is not None:
         markup = markups_map.get(st)
@@ -28,15 +34,31 @@ def get_markup(service_type: str, base_amount: Decimal = Decimal("0.00"), markup
             markup = ServiceMarkup.query.filter_by(service_type=st).first()
         except Exception:
             markup = None
-    percentage = Decimal(str(markup.markup_amount)) if markup else Decimal("0.00")
-    raw_markup = base_amount * percentage / Decimal("100")
-    total_amount = base_amount + raw_markup
-    rounded_total = total_amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+    if not markup:
+        return Decimal("0.00")
+
+    base_amount = Decimal(str(base_amount or "0.00"))
+    if st in DATA_NETWORKS:
+        percentage_field = "tier_4_pct"
+        for upper_bound, field in DATA_TIER_LIMITS:
+            if upper_bound is None or base_amount < upper_bound:
+                percentage_field = field
+                break
+        percentage = Decimal(str(getattr(markup, percentage_field, 0) or 0))
+        raw_markup = base_amount * percentage / Decimal("100")
+        cap = Decimal(str(getattr(markup, "max_markup", 1000) or 0))
+        raw_markup = min(raw_markup, cap)
+    else:
+        percentage = Decimal(str(markup.markup_amount or 0))
+        raw_markup = base_amount * percentage / Decimal("100")
+
+    rounded_total = (base_amount + raw_markup).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     return (rounded_total - base_amount).quantize(Decimal("0.01"))
 
 
 def get_plan_overrides_map(service_type: str = None) -> dict:
-    """Returns a dict mapping (service_type, plan_code) -> PlanPriceOverride"""
+    """Returns a dict mapping (service_type, plan_code) -> PlanPriceOverride."""
     try:
         query = PlanPriceOverride.query
         if service_type:
@@ -54,10 +76,8 @@ def resolve_plan_price(
     markups_map: dict = None,
 ):
     """
-    Returns tuple: (selling_price: Decimal | None, cost_price: Decimal, is_active: bool, is_custom: bool)
-    - cost_price is custom_cost if set and > 0, else base_api_amount.
-    - selling_price is cost_price + get_markup(service_type, cost_price).
-    - If plan is disabled (is_active is False), selling_price is None.
+    Returns (selling_price, cost_price, is_active, is_custom).
+    Custom provider-cost overrides remain the cost basis; markup is applied once.
     """
     plan_code_str = str(plan_code)
     if overrides_map is not None:
@@ -76,14 +96,9 @@ def resolve_plan_price(
             if (override.custom_cost is not None and override.custom_cost > 0)
             else base_api_amount
         )
-
         if not override.is_active:
             return None, effective_cost, False, False
-
-        if markups_map is not None:
-            default_markup = get_markup(service_type, effective_cost, markups_map=markups_map)
-        else:
-            default_markup = get_markup(service_type, effective_cost)
+        default_markup = get_markup(service_type, effective_cost, markups_map=markups_map)
         selling_price = (effective_cost + default_markup).quantize(Decimal("0.01"))
         return (
             selling_price,
@@ -92,9 +107,6 @@ def resolve_plan_price(
             (override.custom_cost is not None and override.custom_cost > 0),
         )
 
-    if markups_map is not None:
-        default_markup = get_markup(service_type, base_api_amount, markups_map=markups_map)
-    else:
-        default_markup = get_markup(service_type, base_api_amount)
+    default_markup = get_markup(service_type, base_api_amount, markups_map=markups_map)
     selling_price = (base_api_amount + default_markup).quantize(Decimal("0.01"))
     return selling_price, base_api_amount, True, False
