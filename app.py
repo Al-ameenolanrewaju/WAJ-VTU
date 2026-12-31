@@ -3940,7 +3940,22 @@ def admin_pricing():
         for row in PlanPriceOverride.query.filter_by(service_type=db_service).all()
     }
     markup_setting = ServiceMarkup.query.filter_by(service_type=markup_key).first()
+    is_data_pricing = db_service.startswith("DATA_")
     default_markup_pct = Decimal(str(markup_setting.markup_amount)) if markup_setting else Decimal("0.00")
+    if is_data_pricing:
+        tier_values = {
+            "tier_1_pct": Decimal(str(getattr(markup_setting, "tier_1_pct", Decimal("5.00")) if markup_setting else "5.00")),
+            "tier_2_pct": Decimal(str(getattr(markup_setting, "tier_2_pct", Decimal("3.00")) if markup_setting else "3.00")),
+            "tier_3_pct": Decimal(str(getattr(markup_setting, "tier_3_pct", Decimal("2.00")) if markup_setting else "2.00")),
+            "tier_4_pct": Decimal(str(getattr(markup_setting, "tier_4_pct", Decimal("1.00")) if markup_setting else "1.00")),
+            "max_markup": Decimal(str(getattr(markup_setting, "max_markup", Decimal("1000.00")) if markup_setting else "1000.00")),
+        }
+        markup_label = "Tiered (5% / 3% / 2% / 1%, capped)"
+        markup_summary = "Tiered · max ₦1,000"
+    else:
+        tier_values = {}
+        markup_label = f"{default_markup_pct}%"
+        markup_summary = f"{markup_summary}"
 
     saved_banner = ""
     if request.args.get("saved"):
@@ -3985,7 +4000,10 @@ def admin_pricing():
         is_active = ovr.is_active if ovr else True
 
         effective_cost = custom_cost if custom_cost is not None else api_cost
-        auto_markup = (effective_cost * default_markup_pct / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        if is_data_pricing:
+            auto_markup = get_markup(db_service, effective_cost)
+        else:
+            auto_markup = (effective_cost * default_markup_pct / Decimal("100")).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         selling_price = (effective_cost + auto_markup).quantize(Decimal("0.01"))
 
         margin = selling_price - effective_cost
@@ -4046,6 +4064,12 @@ def admin_pricing():
                            placeholder="API (₦{api_cost:,.2f})"
                            data-api="{api_cost}"
                            data-markup="{default_markup_pct}"
+                           data-tier-1="{tier_values.get("tier_1_pct", default_markup_pct)}"
+                           data-tier-2="{tier_values.get("tier_2_pct", default_markup_pct)}"
+                           data-tier-3="{tier_values.get("tier_3_pct", default_markup_pct)}"
+                           data-tier-4="{tier_values.get("tier_4_pct", default_markup_pct)}"
+                           data-markup-cap="{tier_values.get("max_markup", Decimal("1000.00") if is_data_pricing else Decimal("0.00"))}"
+                           data-tiered="{str(is_data_pricing).lower()}"
                            oninput="updateRowMargin('{h}')"
                            style="width:100%; padding:7px 7px 7px 22px; border:1px solid #cbd5e1; border-radius:8px; font-weight:600; font-size:13px; outline:none; transition:border 0.15s;"
                            onfocus="this.style.borderColor='var(--admin-amber)';"
@@ -4054,7 +4078,7 @@ def admin_pricing():
             </td>
             <td style="width:170px;">
                 <div id="selling_{h}" style="font-weight:700; color:var(--admin-ink); font-size:14px;">₦{selling_price:,.2f}</div>
-                <small style="color:#64748b; font-size:11px;">Cost + {default_markup_pct}% markup</small>
+                <small style="color:#64748b; font-size:11px;">Cost + {markup_label}</small>
             </td>
             <td style="width:140px;">
                 <span id="margin_{h}" style="font-size:12px; font-weight:700; padding:4px 8px; border-radius:6px; color:{margin_color}; background:{margin_bg};">
@@ -4069,12 +4093,12 @@ def admin_pricing():
         <div>
             <h1 style="font-size:24px; font-weight:700; margin-bottom:4px;">Plan Cost &amp; Auto-Pricing</h1>
             <p style="color:var(--admin-muted); font-size:14px;">
-                Update your actual <b>Cost Price</b> below. Your configured markup (<b>{default_markup_pct}%</b>) is automatically added to it to determine customer selling prices.
+                Update your actual <b>Cost Price</b> below. Your configured markup (<b>{markup_label}</b>) is automatically added to it to determine customer selling prices.
             </p>
         </div>
         <div style="display:flex; gap:10px;">
             <a href="/admin/settings" class="btn" style="background:#ffffff; border:1px solid var(--admin-border); padding:8px 14px; border-radius:8px; font-size:13px; font-weight:600; text-decoration:none; color:var(--admin-ink);">
-                ⚙️ Change Markup % ({default_markup_pct}%)
+                ⚙️ Change Markup Rules
             </a>
         </div>
     </div>
@@ -4119,7 +4143,7 @@ def admin_pricing():
                         <th style="padding:12px 16px;">Plan Details</th>
                         <th style="padding:12px 16px;">API Cost</th>
                         <th style="padding:12px 16px;">My Cost Price</th>
-                        <th style="padding:12px 16px;">Selling Price (Auto +{default_markup_pct}%)</th>
+                        <th style="padding:12px 16px;">Selling Price (Auto +{markup_label})</th>
                         <th style="padding:12px 16px;">Profit Margin</th>
                     </tr>
                 </thead>
@@ -4135,7 +4159,7 @@ def admin_pricing():
                 <br>• <b>ID</b> displays the SwiftBills plan ID (e.g. #125) for direct reference with reseller community price updates.
                 <br>• <b>API Cost</b> is displayed from SwiftBills for your reference.
                 <br>• Just type your actual <b>Cost Price</b> into the box.
-                <br>• The <b>Selling Price</b> and <b>Profit Margin</b> calculate automatically using your {default_markup_pct}% markup.
+                <br>• The <b>Selling Price</b> and <b>Profit Margin</b> calculate automatically using your {markup_label} markup.
                 <br>• Leaving a cost box empty automatically uses the API Cost.
             </div>
             <div style="display:flex; gap:10px;">
@@ -4162,7 +4186,21 @@ def admin_pricing():
         var enteredCost = parseFloat(costInput.value);
         var effectiveCost = (!isNaN(enteredCost) && enteredCost > 0) ? enteredCost : apiCost;
 
-        var rawMarkup = Math.round(effectiveCost * markupPct / 100);
+        var rawMarkup;
+        var isTiered = costInput.dataset.tiered === "true";
+        if (isTiered) {
+            var tierPct = effectiveCost < 5000
+                ? (parseFloat(costInput.dataset.tier1) || 0)
+                : effectiveCost < 20000
+                    ? (parseFloat(costInput.dataset.tier2) || 0)
+                    : effectiveCost < 50000
+                        ? (parseFloat(costInput.dataset.tier3) || 0)
+                        : (parseFloat(costInput.dataset.tier4) || 0);
+            var markupCap = parseFloat(costInput.dataset.markupCap) || 0;
+            rawMarkup = Math.round(effectiveCost + Math.min(effectiveCost * tierPct / 100, markupCap)) - effectiveCost;
+        } else {
+            rawMarkup = Math.round(effectiveCost * markupPct / 100);
+        }
         var sellingPrice = effectiveCost + rawMarkup;
         var margin = sellingPrice - effectiveCost;
         var pct = effectiveCost > 0 ? ((margin / effectiveCost) * 100).toFixed(1) : "0.0";
