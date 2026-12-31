@@ -4704,11 +4704,11 @@ def admin_settings():
         data_network_rows += f"""
         <tr>
             <td><b>{escape(network.replace("DATA_", ""))}</b></td>
-            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_1_pct" value="{escape(str(config.tier_1_pct))}" required></td>
-            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_2_pct" value="{escape(str(config.tier_2_pct))}" required></td>
-            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_3_pct" value="{escape(str(config.tier_3_pct))}" required></td>
-            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_4_pct" value="{escape(str(config.tier_4_pct))}" required></td>
-            <td><input type="number" min="0" step="0.01" name="{network}_max_markup" value="{escape(str(config.max_markup))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_1_pct" value="{escape(str(getattr(config, "tier_1_pct", None) or Decimal("5.00")))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_2_pct" value="{escape(str(getattr(config, "tier_2_pct", None) or Decimal("3.00")))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_3_pct" value="{escape(str(getattr(config, "tier_3_pct", None) or Decimal("2.00")))}" required></td>
+            <td><input type="number" min="0" max="100" step="0.01" name="{network}_tier_4_pct" value="{escape(str(getattr(config, "tier_4_pct", None) or Decimal("1.00")))}" required></td>
+            <td><input type="number" min="0" step="0.01" name="{network}_max_markup" value="{escape(str(getattr(config, "max_markup", None) or Decimal("1000.00")))}" required></td>
         </tr>
         """
 
